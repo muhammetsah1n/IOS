@@ -51,14 +51,17 @@ class Plan {
     };
   }
 
-  Plan copyWith({bool? tamamlandi}) {
+  // Verilmeyen alanlar aynen kalır.
+  // Açıklama için boş metin ('') verilirse açıklama silinir.
+  Plan copyWith({String? baslangic, String? bitis, String? baslik, String? aciklama, bool? tamamlandi}) {
+    final yeniAciklama = aciklama ?? this.aciklama;
     return Plan(
       id: id,
       tarih: tarih,
-      baslangic: baslangic,
-      bitis: bitis,
-      baslik: baslik,
-      aciklama: aciklama,
+      baslangic: baslangic ?? this.baslangic,
+      bitis: bitis ?? this.bitis,
+      baslik: baslik ?? this.baslik,
+      aciklama: (yeniAciklama == null || yeniAciklama.isEmpty) ? null : yeniAciklama,
       renk: renk,
       tamamlandi: tamamlandi ?? this.tamamlandi,
     );

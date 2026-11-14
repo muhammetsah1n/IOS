@@ -68,6 +68,8 @@ class PlanKarti extends StatelessWidget {
             const SizedBox(width: 12),
             Center(
               child: Semantics(
+                // Ayrı bir öğe olsun ki ekran okuyucu kutuyu kartın yazılarından ayrı okuyabilsin
+                container: true,
                 label: '${plan.baslik} tamamlandı',
                 checked: plan.tamamlandi,
                 child: InkWell(

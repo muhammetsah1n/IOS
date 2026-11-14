@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../bilesenler/alt_menu.dart';
+import '../bilesenler/genel_ekleme.dart';
 import '../bilesenler/yakinda_sayfasi.dart';
+import '../servisler/oturum.dart';
+import '../servisler/plan_deposu.dart';
 import 'ana_sayfa.dart';
 import 'profil_ekrani.dart';
 
@@ -15,21 +19,47 @@ class AnaIskelet extends StatefulWidget {
 
 class _AnaIskeletState extends State<AnaIskelet> {
   int _seciliSekme = 0;
+  // + ile açılan Genel ekleme penceresi sayfaların yerine gösterilir
+  bool _eklemeAcik = false;
+  // Çıkış yapılınca bu ekranla birlikte kapanır; başka hesapla girilince planlar karışmaz
+  late final PlanDeposu _planDeposu;
 
-  void _artiBasildi() {
-    // Plan ekleme 4. haftada (gün planı düzenleme modu) eklenecek
-    setState(() => _seciliSekme = 0);
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Plan ekleme 4. haftada eklenecek.')));
+  @override
+  void initState() {
+    super.initState();
+    final oturum = context.read<Oturum>();
+    _planDeposu = PlanDeposu(token: oturum.token!, oturumDustu: oturum.cikisYap);
+  }
+
+  @override
+  void dispose() {
+    _planDeposu.dispose();
+    super.dispose();
+  }
+
+  // Plan eklenince pencere kapanır ve Gün sekmesi planın eklendiği günden açılır
+  void _planEklendi(DateTime gun) {
+    _planDeposu.seciliGun = gun;
+    setState(() {
+      _eklemeAcik = false;
+      _seciliSekme = 0;
+    });
+  }
+
+  void _sekmeSecildi(int sira) {
+    setState(() {
+      _seciliSekme = sira;
+      _eklemeAcik = false;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    // Sırası alt menüdeki sekmelerle aynı: Bugün, Takvim, Alışkanlıklar, Profil
+    // Sırası alt menüdeki sekmelerle aynı: Gün, Ay, Alışkanlıklar, Profil
     final sayfalar = [
       AnaSayfa(profilAc: () => setState(() => _seciliSekme = 3)),
       const YakindaSayfasi(
-        baslik: 'Takvim',
+        baslik: 'Ay',
         aciklama: 'Aylık takvim 6. haftada eklenecek.',
         ikon: Icons.calendar_month_outlined,
       ),
@@ -41,27 +71,56 @@ class _AnaIskeletState extends State<AnaIskelet> {
       const ProfilEkrani(),
     ];
 
-    // Bugün dışındaki bir sekmedeyken geri tuşu önce Bugün'e döner
-    return PopScope(
-      canPop: _seciliSekme == 0,
-      onPopInvokedWithResult: (geriGidildi, _) {
-        if (!geriGidildi) setState(() => _seciliSekme = 0);
-      },
-      child: Scaffold(
-        body: SafeArea(
-          child: Column(
-            children: [
-              // IndexedStack, sekme değişince diğer sayfaların durumunu kaybetmez
-              Expanded(child: IndexedStack(index: _seciliSekme, children: sayfalar)),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-                child: AltMenu(
-                  seciliSekme: _seciliSekme,
-                  sekmeSecildi: (sira) => setState(() => _seciliSekme = sira),
-                  artiBasildi: _artiBasildi,
+    return ChangeNotifierProvider.value(
+      value: _planDeposu,
+      // Geri tuşu önce açık pencereyi kapatır, sonra Gün sekmesine döner
+      child: PopScope(
+        canPop: _seciliSekme == 0 && !_eklemeAcik,
+        onPopInvokedWithResult: (geriGidildi, _) {
+          if (geriGidildi) return;
+          if (_eklemeAcik) {
+            setState(() => _eklemeAcik = false);
+          } else {
+            setState(() => _seciliSekme = 0);
+          }
+        },
+        child: Scaffold(
+          body: SafeArea(
+            child: Column(
+              children: [
+                Expanded(
+                  // Pencere açılıp kapanırken hafifçe büyüyerek belirir (tasarımdaki gibi)
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 260),
+                    transitionBuilder: (cocuk, animasyon) => FadeTransition(
+                      opacity: animasyon,
+                      child: ScaleTransition(scale: Tween(begin: 0.9, end: 1.0).animate(animasyon), child: cocuk),
+                    ),
+                    child: _eklemeAcik
+                        ? Padding(
+                            key: const ValueKey('ekleme'),
+                            padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
+                            child: GenelEkleme(baslangicGunu: _planDeposu.seciliGun, eklendi: _planEklendi),
+                          )
+                        // IndexedStack, sekme değişince diğer sayfaların durumunu kaybetmez
+                        : IndexedStack(
+                            key: const ValueKey('sayfalar'),
+                            index: _seciliSekme,
+                            children: sayfalar,
+                          ),
+                  ),
                 ),
-              ),
-            ],
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                  child: AltMenu(
+                    seciliSekme: _seciliSekme,
+                    sekmeSecildi: _sekmeSecildi,
+                    artiBasildi: () => setState(() => _eklemeAcik = !_eklemeAcik),
+                    eklemeAcik: _eklemeAcik,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

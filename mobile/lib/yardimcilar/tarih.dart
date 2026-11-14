@@ -9,6 +9,22 @@ class Tarih {
 
   static String gunAdi(DateTime tarih) => _gunler[tarih.weekday - 1];
 
+  // Ör. "Pzt", "Sal" (haftalık gün seçici için)
+  static String kisaGunAdi(DateTime tarih) =>
+      const ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'][tarih.weekday - 1];
+
+  static String ayAdi(DateTime tarih) => _aylar[tarih.month - 1];
+
+  // Günün içinde bulunduğu haftanın pazartesisi
+  static DateTime haftaBasi(DateTime tarih) => gunEkle(tarih, 1 - tarih.weekday);
+
+  // Ör. "9 – 15 Kasım" ya da ay değişiyorsa "27 Ekim – 2 Kasım"
+  static String haftaAraligi(DateTime pazartesi) {
+    final pazar = gunEkle(pazartesi, 6);
+    final ilk = pazartesi.month == pazar.month ? '${pazartesi.day}' : '${pazartesi.day} ${ayAdi(pazartesi)}';
+    return '$ilk – ${pazar.day} ${ayAdi(pazar)}';
+  }
+
   // Ör. "Kasım 2026"
   static String ayYil(DateTime tarih) => '${_aylar[tarih.month - 1]} ${tarih.year}';
 
@@ -17,6 +33,16 @@ class Tarih {
     final ay = tarih.month.toString().padLeft(2, '0');
     final gun = tarih.day.toString().padLeft(2, '0');
     return '${tarih.year}-$ay-$gun';
+  }
+
+  // Güne gün ekler/çıkarır. Saat 00:00'da kalır; ay ve yıl geçişlerini DateTime kendisi düzeltir (31 Ekim + 1 = 1 Kasım)
+  static DateTime gunEkle(DateTime gun, int fark) => DateTime(gun.year, gun.month, gun.day + fark);
+
+  // İki gün arasındaki gün sayısı. Yaz saati geçişinde bir gün 23 saat sürebildiği için UTC ile hesaplanır
+  static int gunFarki(DateTime gun, DateTime referans) {
+    final a = DateTime.utc(gun.year, gun.month, gun.day);
+    final b = DateTime.utc(referans.year, referans.month, referans.day);
+    return a.difference(b).inDays;
   }
 
   static String selamlama(DateTime simdi) {
