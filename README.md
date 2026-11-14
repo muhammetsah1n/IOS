@@ -82,6 +82,11 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 - Swagger arayüzü: <http://localhost:8000/docs>
 - Veritabanı bağlantı testi: <http://localhost:8000/saglik>
 
+> **Windows'ta `DLL load failed ... Uygulama Denetimi ilkesi bu dosyayı engelledi` hatası:**
+> Windows'un Akıllı Uygulama Denetimi, SQLAlchemy'nin derlenmiş hızlandırıcı modülünü engelliyor.
+> SQLAlchemy bu modül olmadan da çalışır; komutlardan önce PowerShell'de şunu çalıştırın:
+> `$env:DISABLE_SQLALCHEMY_CEXT_RUNTIME = "1"`
+
 ### Uç noktalar
 
 | Yöntem | Adres | Açıklama |
@@ -147,3 +152,7 @@ flutter run --dart-define=API_ADRESI=http://192.168.1.20:8000
 - **3. hafta:** `planlar` tablosu ve migration; Plan için tam CRUD uç noktaları (Pydantic doğrulama,
   kullanıcıya göre yetki); Ana sayfa: selamlama, gün kartı, API'den gelen "Gün planı" listesi,
   aşağı çekerek yenileme ve planı "Bitti" olarak işaretleme.
+- **4. hafta:** Gün planı düzenleme modu (plan ekleme, saat / ad / açıklama düzenleme, silme);
+  alt menüdeki + ile açılan "Genel ekleme" penceresi (şimdilik Gün planı: gün seçici, saatler, renk);
+  alt menü Gün · Ay · Alışkanlıklar · Profil; günler arası geçiş (kaydırma — `PageView`,
+  önceki/sonraki gün okları) ve günlük sayfa (gün kartının tam ekran hali).

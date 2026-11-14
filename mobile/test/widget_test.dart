@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:quick_tick/bilesenler/alt_menu.dart';
+import 'package:quick_tick/bilesenler/butonlar.dart';
+import 'package:quick_tick/bilesenler/gun_karti.dart';
 import 'package:quick_tick/bilesenler/plan_karti.dart';
 import 'package:quick_tick/modeller/plan.dart';
 import 'package:quick_tick/yardimcilar/tarih.dart';
@@ -126,6 +128,49 @@ void main() {
       await tester.tap(find.bySemanticsLabel('Matematik çalış tamamlandı'));
       expect(yeniDeger, isTrue);
     });
+  });
+
+  test('Plan copyWith: verilmeyen alan aynı kalır, boş açıklama silinir', () {
+    final plan = Plan(
+      id: 1,
+      tarih: DateTime(2026, 11, 11),
+      baslangic: '09:00',
+      bitis: '10:00',
+      baslik: 'Koşu',
+      aciklama: 'Park',
+      renk: '#B9CCF5',
+      tamamlandi: false,
+    );
+    final yeni = plan.copyWith(bitis: '10:30', aciklama: '');
+    expect(yeni.baslangic, '09:00');
+    expect(yeni.bitis, '10:30');
+    expect(yeni.baslik, 'Koşu');
+    expect(yeni.aciklama, isNull);
+  });
+
+  test('Günler arası geçiş: sayfa numarası ve gün birbirine çevrilir', () {
+    final bugun = DateTime(2026, 11, 11);
+    expect(GunKarti.sayfaNo(bugun, bugun), GunKarti.ortaSayfa);
+    expect(GunKarti.sayfaninGunu(bugun, GunKarti.ortaSayfa + 1), DateTime(2026, 11, 12));
+    expect(GunKarti.sayfaninGunu(bugun, GunKarti.ortaSayfa - 11), DateTime(2026, 10, 31));
+    // Yıl geçişi ve yaz saati değişimi (29 Mart 2026) gün sayısını bozmamalı
+    expect(Tarih.gunEkle(DateTime(2026, 12, 31), 1), DateTime(2027, 1, 1));
+    expect(Tarih.gunFarki(DateTime(2026, 3, 30), DateTime(2026, 3, 28)), 2);
+    final ileri = GunKarti.sayfaninGunu(bugun, GunKarti.ortaSayfa + 200);
+    expect(GunKarti.sayfaNo(bugun, ileri), GunKarti.ortaSayfa + 200);
+  });
+
+  testWidgets('Yuvarlak butona dokununca çalışır', (tester) async {
+    var basildi = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: YuvarlakButon(ikon: Icons.chevron_right_rounded, aciklama: 'Sonraki gün', onTap: () => basildi++),
+        ),
+      ),
+    );
+    await tester.tap(find.byTooltip('Sonraki gün'));
+    expect(basildi, 1);
   });
 
   test('Türkçe tarih yardımcıları', () {

@@ -1,17 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../bilesenler/plan_karti.dart';
-import '../modeller/plan.dart';
-import '../servisler/api_servisi.dart';
+import '../bilesenler/butonlar.dart';
+import '../bilesenler/gun_karti.dart';
 import '../servisler/oturum.dart';
-import '../servisler/plan_servisi.dart';
+import '../servisler/plan_deposu.dart';
 import '../tema/renkler.dart';
-import '../tema/tema.dart';
 import '../yardimcilar/tarih.dart';
+import 'gunluk_sayfa.dart';
 
-// Bugün sekmesi: selamlama, gün kartı ve API'den gelen "Gün planı".
-// Plan ekleme/düzenleme 4. haftada, Yapılacaklar 5. haftada eklenecek.
+// Bugün sekmesi: selamlama ve gün kartları.
+// Kartlar sağa-sola kaydırılarak (PageView) ya da oklarla önceki/sonraki güne geçilir.
 class AnaSayfa extends StatefulWidget {
   // Profil fotoğrafına dokununca Profil sekmesine geçmek için
   final VoidCallback profilAc;
@@ -23,61 +22,52 @@ class AnaSayfa extends StatefulWidget {
 }
 
 class _AnaSayfaState extends State<AnaSayfa> {
-  final DateTime _gun = DateTime.now();
-  List<Plan> _planlar = [];
-  bool _yukleniyor = true;
-  String? _hata;
+  late final PlanDeposu _depo = context.read<PlanDeposu>();
+  late final PageController _sayfalar = PageController(
+    initialPage: GunKarti.sayfaNo(_depo.bugun, _depo.seciliGun),
+  );
 
   @override
-  void initState() {
-    super.initState();
-    _planlariYukle();
+  void dispose() {
+    _sayfalar.dispose();
+    super.dispose();
   }
 
-  Future<void> _planlariYukle() async {
-    final oturum = context.read<Oturum>();
-    setState(() {
-      _yukleniyor = _planlar.isEmpty;
-      _hata = null;
-    });
-
-    try {
-      final planlar = await PlanServisi.gunPlanlari(oturum.token!, _gun);
-      if (!mounted) return;
-      setState(() => _planlar = planlar);
-    } on ApiHatasi catch (hata) {
-      if (!mounted) return;
-      // Token süresi dolduysa giriş ekranına dönülür
-      if (hata.durumKodu == 401) {
-        await oturum.cikisYap();
-        return;
-      }
-      setState(() => _hata = hata.mesaj);
-    } finally {
-      if (mounted) setState(() => _yukleniyor = false);
-    }
+  void _sayfaDegisti(int sayfa) {
+    final gun = GunKarti.sayfaninGunu(_depo.bugun, sayfa);
+    _depo.seciliGun = gun;
+    // Komşu günler önceden yüklenir; kaydırınca planlar beklemeden görünür
+    _depo.yukle(Tarih.gunEkle(gun, -1));
+    _depo.yukle(Tarih.gunEkle(gun, 1));
   }
 
-  Future<void> _tamamlandiDegistir(Plan plan, bool deger) async {
-    final token = context.read<Oturum>().token!;
-    final mesajlar = ScaffoldMessenger.of(context);
-
-    // Kutu hemen işaretlenir; API hata verirse eski haline döner
-    _planiDegistir(plan.copyWith(tamamlandi: deger));
-    try {
-      final guncel = await PlanServisi.guncelle(token, plan.copyWith(tamamlandi: deger));
-      if (mounted) _planiDegistir(guncel);
-    } on ApiHatasi catch (hata) {
-      if (!mounted) return;
-      _planiDegistir(plan);
-      mesajlar.showSnackBar(SnackBar(content: Text(hata.mesaj)));
-    }
+  void _kaydir(int yon) {
+    _sayfalar.animateToPage(
+      _sayfalar.page!.round() + yon,
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+    );
   }
 
-  void _planiDegistir(Plan yeni) {
-    setState(() {
-      _planlar = [for (final p in _planlar) p.id == yeni.id ? yeni : p];
-    });
+  // Dört kareli buton: seçili gün tam ekran açılır (aylık görünüm 6. haftada bunun bir sonraki adımı olacak)
+  Future<void> _gunlukSayfayiAc() async {
+    await Navigator.of(context).push(
+      PageRouteBuilder<void>(
+        transitionDuration: const Duration(milliseconds: 260),
+        reverseTransitionDuration: const Duration(milliseconds: 220),
+        // Yeni sayfa da aynı planları görsün diye depo ona da verilir
+        pageBuilder: (_, _, _) => ChangeNotifierProvider.value(value: _depo, child: const GunlukSayfa()),
+        transitionsBuilder: (_, animasyon, _, sayfa) {
+          final egri = CurvedAnimation(parent: animasyon, curve: Curves.easeOutCubic);
+          return FadeTransition(
+            opacity: egri,
+            child: ScaleTransition(scale: Tween(begin: 0.9, end: 1.0).animate(egri), child: sayfa),
+          );
+        },
+      ),
+    );
+    // Günlük sayfada başka güne geçildiyse ana sayfa da o günden devam eder
+    if (mounted) _sayfalar.jumpToPage(GunKarti.sayfaNo(_depo.bugun, _depo.seciliGun));
   }
 
   @override
@@ -85,97 +75,55 @@ class _AnaSayfaState extends State<AnaSayfa> {
     final ad = context.watch<Oturum>().kullanici?.ad ?? '';
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
+      padding: const EdgeInsets.only(top: 24),
       child: Column(
         children: [
-          _UstSatir(ad: ad, profilAc: widget.profilAc),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: _UstSatir(
+              ad: ad,
+              profilAc: widget.profilAc,
+              gunlukSayfa: _gunlukSayfayiAc,
+              onceki: () => _kaydir(-1),
+              sonraki: () => _kaydir(1),
+            ),
+          ),
           const SizedBox(height: 16),
-          Expanded(child: _gunKarti()),
+          // Kartlar arasında 16 px boşluk: PageView 12, her sayfa 8 px içeriden başlar (12 + 8 = 20)
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: PageView.builder(
+                controller: _sayfalar,
+                onPageChanged: _sayfaDegisti,
+                itemBuilder: (context, sayfa) => Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+                  child: GunKarti(gun: GunKarti.sayfaninGunu(_depo.bugun, sayfa)),
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
-
-  Widget _gunKarti() {
-    return Container(
-      decoration: BoxDecoration(
-        color: Renkler.arkaPlan,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: Renkler.kenarlik),
-        boxShadow: const [BoxShadow(color: Color(0x120E1424), blurRadius: 30, offset: Offset(0, 10))],
-      ),
-      clipBehavior: Clip.antiAlias,
-      // Aşağı çekince planlar yeniden yüklenir
-      child: RefreshIndicator(
-        color: Renkler.lacivert,
-        onRefresh: _planlariYukle,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(22, 18, 14, 14),
-          children: [
-            _GunBasligi(gun: _gun),
-            const SizedBox(height: 16),
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 36),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'Gün planı',
-                  style: Tema.baslik(boyut: 18, kalinlik: FontWeight.w600).copyWith(color: Renkler.koyuMetin),
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            ..._planListesi(),
-          ],
-        ),
-      ),
-    );
-  }
-
-  List<Widget> _planListesi() {
-    if (_yukleniyor) {
-      return const [
-        Padding(
-          padding: EdgeInsets.symmetric(vertical: 32),
-          child: Center(child: CircularProgressIndicator(color: Renkler.lacivert)),
-        ),
-      ];
-    }
-
-    if (_hata != null) {
-      return [
-        _BilgiMesaji(
-          ikon: Icons.cloud_off_rounded,
-          mesaj: _hata!,
-          buton: TextButton(onPressed: _planlariYukle, child: const Text('Tekrar dene')),
-        ),
-      ];
-    }
-
-    if (_planlar.isEmpty) {
-      return const [_BilgiMesaji(ikon: Icons.event_available_outlined, mesaj: 'Bugün için plan yok.')];
-    }
-
-    return [
-      for (final plan in _planlar)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: PlanKarti(
-            plan: plan,
-            tamamlandiDegisti: (deger) => _tamamlandiDegistir(plan, deger),
-          ),
-        ),
-    ];
-  }
 }
 
-// Profil fotoğrafı (şimdilik adın baş harfi) ve selamlama
+// Profil fotoğrafı (şimdilik adın baş harfi), selamlama ve sağdaki üç buton
 class _UstSatir extends StatelessWidget {
   final String ad;
   final VoidCallback profilAc;
+  final VoidCallback gunlukSayfa;
+  final VoidCallback onceki;
+  final VoidCallback sonraki;
 
-  const _UstSatir({required this.ad, required this.profilAc});
+  const _UstSatir({
+    required this.ad,
+    required this.profilAc,
+    required this.gunlukSayfa,
+    required this.onceki,
+    required this.sonraki,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -208,71 +156,13 @@ class _UstSatir extends StatelessWidget {
             style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: Renkler.griMetin),
           ),
         ),
+        const SizedBox(width: 8),
+        YuvarlakButon(ikon: Icons.grid_view_rounded, aciklama: 'Günü tam ekran aç', onTap: gunlukSayfa),
+        const SizedBox(width: 8),
+        YuvarlakButon(ikon: Icons.chevron_left_rounded, aciklama: 'Önceki gün', onTap: onceki),
+        const SizedBox(width: 8),
+        YuvarlakButon(ikon: Icons.chevron_right_rounded, aciklama: 'Sonraki gün', onTap: sonraki),
       ],
-    );
-  }
-}
-
-// Gün kartının üstü: solda büyük gün numarası, sağda gün adı ve ay
-class _GunBasligi extends StatelessWidget {
-  final DateTime gun;
-
-  const _GunBasligi({required this.gun});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.only(bottom: 12),
-      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Renkler.koyuMetin, width: 2))),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            '${gun.day}',
-            style: Tema.baslik(boyut: 40).copyWith(height: 0.85, letterSpacing: -1.6),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 2),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  Tarih.gunAdi(gun),
-                  style: Tema.baslik(boyut: 17).copyWith(height: 1.1, color: Renkler.koyuMetin),
-                ),
-                const SizedBox(height: 2),
-                Text(Tarih.ayYil(gun), style: const TextStyle(fontSize: 13, color: Renkler.griMetin)),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// Boş liste ve hata durumlarında gösterilen ortalanmış mesaj
-class _BilgiMesaji extends StatelessWidget {
-  final IconData ikon;
-  final String mesaj;
-  final Widget? buton;
-
-  const _BilgiMesaji({required this.ikon, required this.mesaj, this.buton});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 28),
-      child: Column(
-        children: [
-          Icon(ikon, size: 40, color: Renkler.kenarlik),
-          const SizedBox(height: 10),
-          Text(mesaj, textAlign: TextAlign.center, style: const TextStyle(fontSize: 14, color: Renkler.griMetin)),
-          // buton null ise listeye eklenmez
-          ?buton,
-        ],
-      ),
     );
   }
 }
