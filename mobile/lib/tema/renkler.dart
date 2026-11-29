@@ -11,6 +11,14 @@ class Renkler {
   static const acikGriZemin = Color(0xFFF3F5F8);
   static const hata = Color(0xFFB3261E);
   static const arkaPlan = Color(0xFFFFFFFF);
+  // Düzenleme modunda kutuların noktalı çerçevesi
+  static const duzenlemeCercevesi = Color(0xFF8DB4EE);
+  // İlerleme çubuğunun boş kısmı
+  static const ilerlemeZemini = Color(0xFFDCE2EA);
+  // "Haftalık yapılacaklar" kutusunun zemini
+  static const haftalikZemin = Color(0xFFF8ECE3);
+  // Geçerli olmayan formda gönder butonu
+  static const pasifButon = Color(0xFFC9CFD8);
 
   // Plan kartı renkleri
   static const planMavi = Color(0xFFB9CCF5);

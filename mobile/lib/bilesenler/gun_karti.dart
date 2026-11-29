@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../servisler/gorev_deposu.dart';
 import '../servisler/plan_deposu.dart';
 import '../tema/renkler.dart';
 import '../tema/tema.dart';
 import '../yardimcilar/tarih.dart';
 import 'gun_plani.dart';
+import 'yapilacaklar.dart';
 
-// Tek bir günün sayfası: üstte gün numarası, gün adı ve ay; altında "Gün planı".
+// Tek bir günün sayfası: üstte gün numarası, gün adı ve ay; altında "Gün planı" ve "Yapılacaklar".
 // Ana sayfada kenarlıklı kart olarak, günlük sayfada tam ekran gösterilir.
 class GunKarti extends StatefulWidget {
   final DateTime gun;
@@ -30,10 +32,22 @@ class _GunKartiState extends State<GunKarti> {
   @override
   void initState() {
     super.initState();
-    // Sayfa ekrana gelince o günün planları istenir (çizim bittikten sonra)
+    // Sayfa ekrana gelince o günün planları ve yapılacakları istenir (çizim bittikten sonra)
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) context.read<PlanDeposu>().yukle(widget.gun);
+      if (!mounted) return;
+      context.read<PlanDeposu>().yukle(widget.gun);
+      context.read<GorevDeposu>().yukle(widget.gun);
     });
+  }
+
+  @override
+  void didUpdateWidget(GunKarti eski) {
+    super.didUpdateWidget(eski);
+    // Aynı kart başka bir güne geçerse o günün verisi istenir
+    if (Tarih.gunFarki(widget.gun, eski.gun) != 0) {
+      context.read<PlanDeposu>().yukle(widget.gun);
+      context.read<GorevDeposu>().yukle(widget.gun);
+    }
   }
 
   @override
@@ -42,8 +56,11 @@ class _GunKartiState extends State<GunKarti> {
 
     final icerik = RefreshIndicator(
       color: Renkler.lacivert,
-      // Aşağı çekince planlar yeniden yüklenir
-      onRefresh: () => context.read<PlanDeposu>().yukle(widget.gun, yenile: true),
+      // Aşağı çekince planlar ve yapılacaklar yeniden yüklenir
+      onRefresh: () => Future.wait([
+        context.read<PlanDeposu>().yukle(widget.gun, yenile: true),
+        context.read<GorevDeposu>().yukle(widget.gun, yenile: true),
+      ]),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: tamEkran ? const EdgeInsets.fromLTRB(22, 28, 14, 20) : const EdgeInsets.fromLTRB(22, 18, 14, 14),
@@ -52,6 +69,8 @@ class _GunKartiState extends State<GunKarti> {
           _GunBasligi(gun: widget.gun, buyuk: tamEkran, sagBosluk: tamEkran ? 52 : 0),
           const SizedBox(height: 16),
           GunPlani(gun: widget.gun),
+          const SizedBox(height: 16),
+          Yapilacaklar(gun: widget.gun),
         ],
       ),
     );
