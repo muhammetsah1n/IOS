@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../bilesenler/alt_menu.dart';
 import '../bilesenler/genel_ekleme.dart';
 import '../bilesenler/yakinda_sayfasi.dart';
+import '../servisler/gorev_deposu.dart';
 import '../servisler/oturum.dart';
 import '../servisler/plan_deposu.dart';
 import 'ana_sayfa.dart';
@@ -23,22 +24,25 @@ class _AnaIskeletState extends State<AnaIskelet> {
   bool _eklemeAcik = false;
   // Çıkış yapılınca bu ekranla birlikte kapanır; başka hesapla girilince planlar karışmaz
   late final PlanDeposu _planDeposu;
+  late final GorevDeposu _gorevDeposu;
 
   @override
   void initState() {
     super.initState();
     final oturum = context.read<Oturum>();
     _planDeposu = PlanDeposu(token: oturum.token!, oturumDustu: oturum.cikisYap);
+    _gorevDeposu = GorevDeposu(token: oturum.token!, oturumDustu: oturum.cikisYap);
   }
 
   @override
   void dispose() {
     _planDeposu.dispose();
+    _gorevDeposu.dispose();
     super.dispose();
   }
 
-  // Plan eklenince pencere kapanır ve Gün sekmesi planın eklendiği günden açılır
-  void _planEklendi(DateTime gun) {
+  // Plan ya da yapılacak eklenince pencere kapanır ve Gün sekmesi eklendiği günden açılır
+  void _eklendi(DateTime gun) {
     _planDeposu.seciliGun = gun;
     setState(() {
       _eklemeAcik = false;
@@ -71,8 +75,11 @@ class _AnaIskeletState extends State<AnaIskelet> {
       const ProfilEkrani(),
     ];
 
-    return ChangeNotifierProvider.value(
-      value: _planDeposu,
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: _planDeposu),
+        ChangeNotifierProvider.value(value: _gorevDeposu),
+      ],
       // Geri tuşu önce açık pencereyi kapatır, sonra Gün sekmesine döner
       child: PopScope(
         canPop: _seciliSekme == 0 && !_eklemeAcik,
@@ -100,7 +107,7 @@ class _AnaIskeletState extends State<AnaIskelet> {
                         ? Padding(
                             key: const ValueKey('ekleme'),
                             padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
-                            child: GenelEkleme(baslangicGunu: _planDeposu.seciliGun, eklendi: _planEklendi),
+                            child: GenelEkleme(baslangicGunu: _planDeposu.seciliGun, eklendi: _eklendi),
                           )
                         // IndexedStack, sekme değişince diğer sayfaların durumunu kaybetmez
                         : IndexedStack(

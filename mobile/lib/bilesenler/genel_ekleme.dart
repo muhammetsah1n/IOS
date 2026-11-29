@@ -2,21 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../modeller/gorev.dart';
 import '../modeller/plan.dart';
 import '../servisler/api_servisi.dart';
+import '../servisler/gorev_deposu.dart';
 import '../servisler/plan_deposu.dart';
 import '../tema/renkler.dart';
 import '../tema/tema.dart';
 import '../yardimcilar/tarih.dart';
-import 'butonlar.dart';
 
 // Alt menüdeki + ile açılan "Genel ekleme" penceresi.
 // Önce ne ekleneceği seçilir, sonra o türün formu doldurulur.
-// Şimdilik yalnızca "Gün planı" çalışıyor; diğer türler kendi haftalarında açılacak.
+// Gün planı, Yapılacak ve Haftalık yapılacak çalışıyor; diğer türler kendi haftalarında açılacak.
 class GenelEkleme extends StatefulWidget {
   // Formun başlangıçta seçili günü (ekranda görünen gün)
   final DateTime baslangicGunu;
-  // Plan eklenince, eklendiği günle çağrılır
+  // Kayıt eklenince, eklendiği günle çağrılır
   final ValueChanged<DateTime> eklendi;
 
   const GenelEkleme({super.key, required this.baslangicGunu, required this.eklendi});
@@ -26,8 +27,28 @@ class GenelEkleme extends StatefulWidget {
 }
 
 class _GenelEklemeState extends State<GenelEkleme> {
-  // null: tür seçme adımı; 'plan': plan formu
+  // null: tür seçme adımı; 'plan', 'yapilacak' ya da 'haftalik': o türün formu
   String? _secilenTur;
+
+  Widget _adim() {
+    void geri() => setState(() => _secilenTur = null);
+
+    switch (_secilenTur) {
+      case 'plan':
+        return _PlanFormu(baslangicGunu: widget.baslangicGunu, geri: geri, eklendi: widget.eklendi);
+      case 'yapilacak':
+      case 'haftalik':
+        return _YapilacakFormu(
+          key: ValueKey(_secilenTur),
+          haftalik: _secilenTur == 'haftalik',
+          baslangicGunu: widget.baslangicGunu,
+          geri: geri,
+          eklendi: widget.eklendi,
+        );
+      default:
+        return _TurSecimi(turSecildi: (tur) => setState(() => _secilenTur = tur));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -39,26 +60,27 @@ class _GenelEklemeState extends State<GenelEkleme> {
         boxShadow: const [BoxShadow(color: Color(0x120E1424), blurRadius: 30, offset: Offset(0, 10))],
       ),
       clipBehavior: Clip.antiAlias,
-      child: _secilenTur == 'plan'
-          ? _PlanFormu(
-              baslangicGunu: widget.baslangicGunu,
-              geri: () => setState(() => _secilenTur = null),
-              eklendi: widget.eklendi,
-            )
-          : _TurSecimi(planSecildi: () => setState(() => _secilenTur = 'plan')),
+      child: _adim(),
     );
   }
 }
 
 // 1. adım: "Ne eklemek istersin?"
 class _TurSecimi extends StatelessWidget {
-  final VoidCallback planSecildi;
+  final ValueChanged<String> turSecildi;
 
-  const _TurSecimi({required this.planSecildi});
+  const _TurSecimi({required this.turSecildi});
 
   @override
   Widget build(BuildContext context) {
     final mesajlar = ScaffoldMessenger.of(context);
+
+    void sec(String tur) {
+      // Açık bildirim formdaki "Ekle" butonunun üstünü kapatmasın
+      mesajlar.hideCurrentSnackBar();
+      turSecildi(tur);
+    }
+
     void yakinda(String hafta) {
       mesajlar
         ..hideCurrentSnackBar()
@@ -80,27 +102,21 @@ class _TurSecimi extends StatelessWidget {
           zemin: const Color(0xFFDCE6FB),
           baslik: 'Gün planı',
           aciklama: 'Belirli bir güne saatli plan ekle',
-          onTap: () {
-            // Açık bildirim formdaki "Ekle" butonunun üstünü kapatmasın
-            mesajlar.hideCurrentSnackBar();
-            planSecildi();
-          },
+          onTap: () => sec('plan'),
         ),
         _TurKarti(
           ikon: Icons.check_rounded,
           zemin: const Color(0xFFEEF1F5),
           baslik: 'Yapılacak',
           aciklama: 'Bir güne görev veya yeni grup ekle',
-          yakindaHaftasi: '5. haftada',
-          onTap: () => yakinda('5. haftada'),
+          onTap: () => sec('yapilacak'),
         ),
         _TurKarti(
           ikon: Icons.calendar_month_outlined,
-          zemin: const Color(0xFFF8ECE3),
+          zemin: Renkler.haftalikZemin,
           baslik: 'Haftalık yapılacak',
           aciklama: 'Tüm haftaya yayılan bir görev ekle',
-          yakindaHaftasi: '5. haftada',
-          onTap: () => yakinda('5. haftada'),
+          onTap: () => sec('haftalik'),
         ),
         _TurKarti(
           ikon: Icons.autorenew_rounded,
@@ -301,65 +317,19 @@ class _PlanFormuState extends State<_PlanFormu> {
 
   @override
   Widget build(BuildContext context) {
-    final pazartesi = Tarih.haftaBasi(_gun);
-
     return Column(
       children: [
         Expanded(
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
             children: [
-              Row(
-                children: [
-                  _GeriButonu(onTap: widget.geri),
-                  const SizedBox(width: 12),
-                  Text('Gün planı', style: Tema.baslik(boyut: 24).copyWith(height: 1.1, color: Renkler.koyuMetin)),
-                ],
-              ),
+              _FormBasligi(baslik: 'Gün planı', geri: widget.geri),
               const SizedBox(height: 18),
-              // Gün seçici: üstte hafta aralığı ve oklar, altında haftanın 7 günü
-              Row(
-                children: [
-                  const Expanded(child: _Etiket('Gün')),
-                  _KucukOk(
-                    ikon: Icons.chevron_left_rounded,
-                    aciklama: 'Önceki hafta',
-                    onTap: () => setState(() => _gun = Tarih.gunEkle(_gun, -7)),
-                  ),
-                  SizedBox(
-                    width: 120,
-                    child: Text(
-                      Tarih.haftaAraligi(pazartesi),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Renkler.lacivert),
-                    ),
-                  ),
-                  _KucukOk(
-                    ikon: Icons.chevron_right_rounded,
-                    aciklama: 'Sonraki hafta',
-                    onTap: () => setState(() => _gun = Tarih.gunEkle(_gun, 7)),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  for (var i = 0; i < 7; i++) ...[
-                    if (i > 0) const SizedBox(width: 6),
-                    Expanded(
-                      child: _GunCipi(
-                        gun: Tarih.gunEkle(pazartesi, i),
-                        secili: Tarih.gunFarki(Tarih.gunEkle(pazartesi, i), _gun) == 0,
-                        onTap: () => setState(() => _gun = Tarih.gunEkle(pazartesi, i)),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+              _GunSecici(gun: _gun, gunSecildi: (gun) => setState(() => _gun = gun)),
               const SizedBox(height: 18),
               const _Etiket('Plan başlığı'),
               const SizedBox(height: 6),
-              _Alan(denetleyici: _baslik, ipucu: 'Örn. Proje toplantısı', kalin: true, enFazla: 200),
+              _Alan(denetleyici: _baslik, ipucu: 'Örn. Proje toplantısı', kalinlik: FontWeight.w700, enFazla: 200),
               const SizedBox(height: 18),
               const _Etiket('Yer veya not'),
               const SizedBox(height: 6),
@@ -403,18 +373,272 @@ class _PlanFormuState extends State<_PlanFormu> {
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
-          child: Opacity(
-            // Başlık yazılmadan buton gri görünür ve çalışmaz
-            opacity: _gecerli ? 1 : 0.45,
-            child: IgnorePointer(
-              ignoring: !_gecerli,
-              child: AnaButon(yazi: 'Ekle', yukleniyor: _gonderiliyor, onPressed: _ekle),
-            ),
+        _GonderAlani(gecerli: _gecerli, yukleniyor: _gonderiliyor, onPressed: _ekle),
+      ],
+    );
+  }
+}
+
+// 2. adım: "Yapılacak" (gün, metin, grup) ya da "Haftalık yapılacak" (hafta, metin) formu
+class _YapilacakFormu extends StatefulWidget {
+  final bool haftalik;
+  final DateTime baslangicGunu;
+  final VoidCallback geri;
+  final ValueChanged<DateTime> eklendi;
+
+  const _YapilacakFormu({
+    super.key,
+    required this.haftalik,
+    required this.baslangicGunu,
+    required this.geri,
+    required this.eklendi,
+  });
+
+  @override
+  State<_YapilacakFormu> createState() => _YapilacakFormuState();
+}
+
+class _YapilacakFormuState extends State<_YapilacakFormu> {
+  // Grup seçimi: null "Grupsuz", -1 "+ Yeni grup", diğerleri grubun numarası
+  static const _yeniGrup = -1;
+
+  final _metin = TextEditingController();
+  final _yeniGrupAdi = TextEditingController();
+  late DateTime _gun = widget.baslangicGunu;
+  int? _grup;
+  bool _gonderiliyor = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // "Ekle" butonu metin (ve yeni grupta grup adı) yazılınca etkinleşir
+    _metin.addListener(() => setState(() {}));
+    _yeniGrupAdi.addListener(() => setState(() {}));
+    // Grup seçenekleri için seçili günün grupları gerekir
+    if (!widget.haftalik) context.read<GorevDeposu>().yukle(_gun);
+  }
+
+  @override
+  void dispose() {
+    _metin.dispose();
+    _yeniGrupAdi.dispose();
+    super.dispose();
+  }
+
+  bool get _gecerli =>
+      _metin.text.trim().isNotEmpty && (_grup != _yeniGrup || _yeniGrupAdi.text.trim().isNotEmpty);
+
+  void _gunSecildi(DateTime gun) {
+    setState(() {
+      _gun = gun;
+      // Gruplar güne ait olduğu için gün değişince seçim "Grupsuz"a döner
+      _grup = null;
+    });
+    if (!widget.haftalik) context.read<GorevDeposu>().yukle(gun);
+  }
+
+  Future<void> _ekle() async {
+    final depo = context.read<GorevDeposu>();
+    final mesajlar = ScaffoldMessenger.of(context);
+    final metin = _metin.text.trim();
+    setState(() => _gonderiliyor = true);
+    try {
+      if (widget.haftalik) {
+        await depo.gorevEkle(metin: metin, gun: _gun, haftalik: true);
+      } else if (_grup == _yeniGrup) {
+        final grup = await depo.grupEkle(_gun, _yeniGrupAdi.text.trim());
+        await depo.gorevEkle(metin: metin, gun: _gun, grupId: grup.id);
+      } else {
+        await depo.gorevEkle(metin: metin, gun: _gun, grupId: _grup);
+      }
+      widget.eklendi(_gun);
+    } on ApiHatasi catch (hata) {
+      mesajlar.showSnackBar(SnackBar(content: Text(hata.mesaj)));
+      if (mounted) setState(() => _gonderiliyor = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final gruplar = widget.haftalik ? null : context.watch<GorevDeposu>().gunGruplari(_gun);
+    final adliGruplar = [for (final g in gruplar ?? const <GorevGrubu>[]) if (!g.grupsuz) g];
+
+    return Column(
+      children: [
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
+            children: [
+              _FormBasligi(baslik: widget.haftalik ? 'Haftalık yapılacak' : 'Yapılacak', geri: widget.geri),
+              const SizedBox(height: 18),
+              _GunSecici(gun: _gun, gunSecildi: _gunSecildi, yalnizcaHafta: widget.haftalik),
+              const SizedBox(height: 18),
+              const _Etiket('Yapılacak'),
+              const SizedBox(height: 6),
+              _Alan(
+                denetleyici: _metin,
+                ipucu: widget.haftalik ? 'Örn. Camları sil' : 'Örn. Faturayı öde',
+                kalinlik: FontWeight.w600,
+                enFazla: 200,
+              ),
+              if (!widget.haftalik) ...[
+                const SizedBox(height: 18),
+                const _Etiket('Grup'),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _GrupCipi(yazi: 'Grupsuz', secili: _grup == null, onTap: () => setState(() => _grup = null)),
+                    for (final grup in adliGruplar)
+                      _GrupCipi(
+                        yazi: grup.ad!,
+                        secili: _grup == grup.id,
+                        onTap: () => setState(() => _grup = grup.id),
+                      ),
+                    _GrupCipi(
+                      yazi: '+ Yeni grup',
+                      secili: _grup == _yeniGrup,
+                      onTap: () => setState(() => _grup = _yeniGrup),
+                    ),
+                  ],
+                ),
+                if (_grup == _yeniGrup) ...[
+                  const SizedBox(height: 8),
+                  _Alan(denetleyici: _yeniGrupAdi, ipucu: 'Yeni grubun adı', enFazla: 100, yukseklik: 44),
+                ],
+              ],
+            ],
           ),
         ),
+        _GonderAlani(gecerli: _gecerli, yukleniyor: _gonderiliyor, onPressed: _ekle),
       ],
+    );
+  }
+}
+
+// Formların üstü: geri butonu ve türün adı
+class _FormBasligi extends StatelessWidget {
+  final String baslik;
+  final VoidCallback geri;
+
+  const _FormBasligi({required this.baslik, required this.geri});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        _GeriButonu(onTap: geri),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(baslik, style: Tema.baslik(boyut: 24).copyWith(height: 1.1, color: Renkler.koyuMetin)),
+        ),
+      ],
+    );
+  }
+}
+
+// Gün seçici: üstte hafta aralığı ve oklar, altında haftanın 7 günü.
+// yalnizcaHafta: haftalık yapılacakta gün çipleri gösterilmez, yalnızca hafta seçilir.
+class _GunSecici extends StatelessWidget {
+  final DateTime gun;
+  final ValueChanged<DateTime> gunSecildi;
+  final bool yalnizcaHafta;
+
+  const _GunSecici({required this.gun, required this.gunSecildi, this.yalnizcaHafta = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final pazartesi = Tarih.haftaBasi(gun);
+
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(child: _Etiket(yalnizcaHafta ? 'Hafta' : 'Gün')),
+            _KucukOk(
+              ikon: Icons.chevron_left_rounded,
+              aciklama: 'Önceki hafta',
+              onTap: () => gunSecildi(Tarih.gunEkle(gun, -7)),
+            ),
+            SizedBox(
+              width: 120,
+              child: Text(
+                Tarih.haftaAraligi(pazartesi),
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Renkler.lacivert),
+              ),
+            ),
+            _KucukOk(
+              ikon: Icons.chevron_right_rounded,
+              aciklama: 'Sonraki hafta',
+              onTap: () => gunSecildi(Tarih.gunEkle(gun, 7)),
+            ),
+          ],
+        ),
+        if (!yalnizcaHafta) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              for (var i = 0; i < 7; i++) ...[
+                if (i > 0) const SizedBox(width: 6),
+                Expanded(
+                  child: _GunCipi(
+                    gun: Tarih.gunEkle(pazartesi, i),
+                    secili: Tarih.gunFarki(Tarih.gunEkle(pazartesi, i), gun) == 0,
+                    onTap: () => gunSecildi(Tarih.gunEkle(pazartesi, i)),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+// Formun altındaki sabit alan: üstte ince çizgi ve "Ekle" butonu.
+// Form geçerli değilken buton gri görünür ve dokunmaları almaz.
+class _GonderAlani extends StatelessWidget {
+  final bool gecerli;
+  final bool yukleniyor;
+  final VoidCallback onPressed;
+
+  const _GonderAlani({required this.gecerli, required this.yukleniyor, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 18),
+      decoration: const BoxDecoration(
+        color: Renkler.arkaPlan,
+        border: Border(top: BorderSide(color: Renkler.kenarlik)),
+      ),
+      child: IgnorePointer(
+        ignoring: !gecerli,
+        child: SizedBox(
+          height: 52,
+          width: double.infinity,
+          child: FilledButton(
+            onPressed: yukleniyor ? null : onPressed,
+            style: FilledButton.styleFrom(
+              backgroundColor: gecerli ? Renkler.bakir : Renkler.pasifButon,
+              foregroundColor: Colors.white,
+              disabledBackgroundColor: Renkler.bakir.withValues(alpha: 0.7),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+              textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            ),
+            child: yukleniyor
+                ? const SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
+                  )
+                : const Text('Ekle'),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -460,10 +684,18 @@ class _Etiket extends StatelessWidget {
 class _Alan extends StatelessWidget {
   final TextEditingController denetleyici;
   final String ipucu;
-  final bool kalin;
+  final FontWeight kalinlik;
   final int enFazla;
+  // Tasarımda alanlar 48 px, yeni grup adı 44 px
+  final double yukseklik;
 
-  const _Alan({required this.denetleyici, required this.ipucu, required this.enFazla, this.kalin = false});
+  const _Alan({
+    required this.denetleyici,
+    required this.ipucu,
+    required this.enFazla,
+    this.kalinlik = FontWeight.w400,
+    this.yukseklik = 48,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -475,16 +707,57 @@ class _Alan extends StatelessWidget {
       controller: denetleyici,
       inputFormatters: [LengthLimitingTextInputFormatter(enFazla)],
       textInputAction: TextInputAction.next,
-      style: TextStyle(fontSize: 15, fontWeight: kalin ? FontWeight.w700 : FontWeight.w400, color: Renkler.koyuMetin),
+      style: TextStyle(fontSize: 15, fontWeight: kalinlik, color: Renkler.koyuMetin),
       decoration: InputDecoration(
         filled: true,
         fillColor: Renkler.acikGriZemin,
         hintText: ipucu,
         hintStyle: TextStyle(fontSize: 15, fontWeight: FontWeight.w400, color: Renkler.griMetin.withValues(alpha: 0.7)),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        constraints: BoxConstraints.tightFor(height: yukseklik),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14),
         border: kenar,
         enabledBorder: kenar,
         focusedBorder: kenar,
+      ),
+    );
+  }
+}
+
+class _GrupCipi extends StatelessWidget {
+  final String yazi;
+  final bool secili;
+  final VoidCallback onTap;
+
+  const _GrupCipi({required this.yazi, required this.secili, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: secili,
+      child: Material(
+        color: secili ? Renkler.lacivert : Renkler.acikGriZemin,
+        borderRadius: BorderRadius.circular(19),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(19),
+          child: Container(
+            height: 38,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            // widthFactor: 1 → çip yazı kadar genişler, yazı dikeyde ortalanır
+            child: Center(
+              widthFactor: 1,
+              child: Text(
+                yazi,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: secili ? Colors.white : Renkler.koyuMetin,
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

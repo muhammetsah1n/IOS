@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../bilesenler/butonlar.dart';
 import '../bilesenler/gun_karti.dart';
+import '../servisler/gorev_deposu.dart';
 import '../servisler/oturum.dart';
 import '../servisler/plan_deposu.dart';
 import '../tema/renkler.dart';
@@ -36,9 +37,12 @@ class _AnaSayfaState extends State<AnaSayfa> {
   void _sayfaDegisti(int sayfa) {
     final gun = GunKarti.sayfaninGunu(_depo.bugun, sayfa);
     _depo.seciliGun = gun;
-    // Komşu günler önceden yüklenir; kaydırınca planlar beklemeden görünür
-    _depo.yukle(Tarih.gunEkle(gun, -1));
-    _depo.yukle(Tarih.gunEkle(gun, 1));
+    // Komşu günler önceden yüklenir; kaydırınca planlar ve yapılacaklar beklemeden görünür
+    final gorevler = context.read<GorevDeposu>();
+    for (final komsu in [Tarih.gunEkle(gun, -1), Tarih.gunEkle(gun, 1)]) {
+      _depo.yukle(komsu);
+      gorevler.yukle(komsu);
+    }
   }
 
   void _kaydir(int yon) {
@@ -51,12 +55,19 @@ class _AnaSayfaState extends State<AnaSayfa> {
 
   // Dört kareli buton: seçili gün tam ekran açılır (aylık görünüm 6. haftada bunun bir sonraki adımı olacak)
   Future<void> _gunlukSayfayiAc() async {
+    final gorevler = context.read<GorevDeposu>();
     await Navigator.of(context).push(
       PageRouteBuilder<void>(
         transitionDuration: const Duration(milliseconds: 260),
         reverseTransitionDuration: const Duration(milliseconds: 220),
-        // Yeni sayfa da aynı planları görsün diye depo ona da verilir
-        pageBuilder: (_, _, _) => ChangeNotifierProvider.value(value: _depo, child: const GunlukSayfa()),
+        // Yeni sayfa da aynı planları ve yapılacakları görsün diye depolar ona da verilir
+        pageBuilder: (_, _, _) => MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: _depo),
+            ChangeNotifierProvider.value(value: gorevler),
+          ],
+          child: const GunlukSayfa(),
+        ),
         transitionsBuilder: (_, animasyon, _, sayfa) {
           final egri = CurvedAnimation(parent: animasyon, curve: Curves.easeOutCubic);
           return FadeTransition(

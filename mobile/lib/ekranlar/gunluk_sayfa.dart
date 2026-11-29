@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../bilesenler/butonlar.dart';
 import '../bilesenler/gun_karti.dart';
+import '../servisler/gorev_deposu.dart';
 import '../servisler/plan_deposu.dart';
 import '../yardimcilar/tarih.dart';
 
@@ -30,8 +31,11 @@ class _GunlukSayfaState extends State<GunlukSayfa> {
   void _sayfaDegisti(int sayfa) {
     final gun = GunKarti.sayfaninGunu(_depo.bugun, sayfa);
     _depo.seciliGun = gun;
-    _depo.yukle(Tarih.gunEkle(gun, -1));
-    _depo.yukle(Tarih.gunEkle(gun, 1));
+    final gorevler = context.read<GorevDeposu>();
+    for (final komsu in [Tarih.gunEkle(gun, -1), Tarih.gunEkle(gun, 1)]) {
+      _depo.yukle(komsu);
+      gorevler.yukle(komsu);
+    }
   }
 
   @override
