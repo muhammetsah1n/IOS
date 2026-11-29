@@ -3,12 +3,14 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.routers import auth, planlar
+from app.routers import auth, gorevler, planlar
 
-app = FastAPI(title="Quick-TicK API", version="0.3.0")
+app = FastAPI(title="Quick-TicK API", version="0.5.0")
 
 app.include_router(auth.router)
 app.include_router(planlar.router)
+app.include_router(gorevler.grup_router)
+app.include_router(gorevler.gorev_router)
 
 
 @app.get("/")
