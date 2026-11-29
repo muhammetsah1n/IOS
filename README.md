@@ -104,6 +104,20 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 (başkasının planına istek atılırsa 404 döner). Bitiş saati başlangıçtan sonra olmalı,
 `renk` tasarımdaki dört renkten biri olmalıdır: `#B9CCF5`, `#FFD08A`, `#CFE3B4`, `#F6B79A`.
 
+| GET | `/gorev-gruplari?tarih=2026-11-03` | Günün görev grupları (adlılar, sonra grupsuz görevler) ve o haftanın "Haftalık yapılacaklar"ı, görevleriyle birlikte |
+| GET | `/gorev-gruplari/{id}` | Tek grup |
+| POST | `/gorev-gruplari` | Adı olan günlük grup açar (`tarih`, `ad`) |
+| PUT | `/gorev-gruplari/{id}` | Grubun adını değiştirir (`ad`) |
+| DELETE | `/gorev-gruplari/{id}` | Grubu görevleriyle birlikte siler |
+| GET | `/gorevler/{id}` | Tek görev |
+| POST | `/gorevler` | Görev ekler: `metin` + `grup_id`, ya da `metin` + `tarih` + `tur` (`gunluk`: grupsuz görev, `haftalik`: haftalık yapılacak) |
+| PUT | `/gorevler/{id}` | Görevi günceller (`metin`, `tamamlandi`) |
+| DELETE | `/gorevler/{id}` | Görevi siler |
+
+Gruba bağlı olmayan görevler, o günün adsız (`ad` boş) grubunda tutulur; haftalık yapılacaklar
+`tur = haftalik` olan, tarihi haftanın pazartesisi olan adsız grupta tutulur. Bu iki grup ilk görev
+eklenince kendiliğinden açılır, son görev silinince kendiliğinden silinir.
+
 Swagger'da korumalı uç noktaları denemek için girişte dönen `access_token` değerini
 sağ üstteki **Authorize** butonuna yapıştırın.
 
@@ -137,7 +151,7 @@ flutter run --dart-define=API_ADRESI=http://192.168.1.20:8000
 |---|---|
 | `kullanicilar` | ✅ 1. hafta |
 | `planlar` | ✅ 3. hafta |
-| `gorev_gruplari`, `gorevler` | 5. hafta |
+| `gorev_gruplari`, `gorevler` | ✅ 5. hafta |
 | `listeler`, `liste_ogeleri` | 6. hafta |
 | `aliskanliklar`, `aliskanlik_kayitlari` | 8. hafta |
 
@@ -156,3 +170,8 @@ flutter run --dart-define=API_ADRESI=http://192.168.1.20:8000
   alt menüdeki + ile açılan "Genel ekleme" penceresi (şimdilik Gün planı: gün seçici, saatler, renk);
   alt menü Gün · Ay · Alışkanlıklar · Profil; günler arası geçiş (kaydırma — `PageView`,
   önceki/sonraki gün okları) ve günlük sayfa (gün kartının tam ekran hali).
+- **5. hafta:** `gorev_gruplari` ve `gorevler` tabloları ve migration (haftalık gruplar ve gruba bağlı
+  olmayan görevler dahil); görev grubu ve görev uç noktaları; gün kartında "Yapılacaklar" bölümü
+  (gruplar, tamamlanan / toplam sayacı, ilerleme çubuğu, grupsuz görevler, "Haftalık yapılacaklar");
+  düzenleme modunda grup ve görev ekleme, yeniden adlandırma ve silme; Genel ekleme penceresinde
+  "Yapılacak" (gün, grup, yeni grup) ve "Haftalık yapılacak" (hafta) formları.
