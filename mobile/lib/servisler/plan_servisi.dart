@@ -9,6 +9,12 @@ class PlanServisi {
     return liste.map((json) => Plan.fromJson(json as Map<String, dynamic>)).toList();
   }
 
+  // Seçilen ayın tüm planları (aylık takvim için)
+  static Future<List<Plan>> ayPlanlari(String token, DateTime ay) async {
+    final liste = await ApiServisi.getListe('/plans/aylik?ay=${Tarih.ayAnahtari(ay)}', token: token);
+    return liste.map((json) => Plan.fromJson(json as Map<String, dynamic>)).toList();
+  }
+
   // taslak.id kullanılmaz; planın numarasını veritabanı verir
   static Future<Plan> ekle(String token, Plan taslak) async {
     final json = await ApiServisi.post('/plans', taslak.toJson(), token: token);

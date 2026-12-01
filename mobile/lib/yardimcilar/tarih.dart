@@ -28,6 +28,15 @@ class Tarih {
   // Ör. "Kasım 2026"
   static String ayYil(DateTime tarih) => '${_aylar[tarih.month - 1]} ${tarih.year}';
 
+  // API'nin ay biçimi: "2026-11" (aylık planlar ve listeler için)
+  static String ayAnahtari(DateTime tarih) => '${tarih.year}-${tarih.month.toString().padLeft(2, '0')}';
+
+  // İki tarih arasındaki ay farkı (gün önemsizdir): Kasım 2026 - Eylül 2026 = 2
+  static int ayFarki(DateTime ay, DateTime referans) => (ay.year - referans.year) * 12 + ay.month - referans.month;
+
+  // Ayın gün sayısı; bir sonraki ayın 0. günü bu ayın son günüdür
+  static int aydakiGunSayisi(DateTime ay) => DateTime(ay.year, ay.month + 1, 0).day;
+
   // API tarihleri "2026-11-03" biçiminde ister
   static String apiBicimi(DateTime tarih) {
     final ay = tarih.month.toString().padLeft(2, '0');
