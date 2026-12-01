@@ -20,10 +20,18 @@ class PlanDeposu extends ChangeNotifier {
   // Ekranda görünen gün; + butonu bu güne plan ekler
   late DateTime seciliGun = bugun;
 
+  // Başka bir ekrandan (ör. aylık takvimden) bir günün açılması istendiğinde artar;
+  // ana sayfa bunu dinleyip o güne geçer
+  int gunIstegi = 0;
+
   // Anahtar: "2026-11-11" biçiminde tarih
   final Map<String, List<Plan>> _planlar = {};
   final Map<String, String> _hatalar = {};
   final Set<String> _yuklenenler = {};
+  // Anahtar: "2026-11" biçiminde ay
+  final Set<String> _yuklenenAylar = {};
+  final Set<String> _yukluAylar = {};
+  final Map<String, String> _ayHatalari = {};
   bool _kapandi = false;
 
   bool _duzenlemeModu = false;
@@ -51,6 +59,47 @@ class PlanDeposu extends ChangeNotifier {
       _hatalar[anahtar] = hata.mesaj;
     } finally {
       _yuklenenler.remove(anahtar);
+      _bildir();
+    }
+  }
+
+  // Gün sekmesinin bu günü açmasını ister (aylık takvimde bir güne dokunulunca)
+  void gunuGoster(DateTime gun) {
+    seciliGun = _gunBasi(gun);
+    gunIstegi++;
+    _bildir();
+  }
+
+  bool ayYuklendi(DateTime ay) => _yukluAylar.contains(Tarih.ayAnahtari(ay));
+  String? ayHatasi(DateTime ay) => _ayHatalari[Tarih.ayAnahtari(ay)];
+
+  // Ayın tüm planlarını tek istekle getirir ve günlere dağıtır.
+  // Böylece aylık takvimdeki günler ve gün sayfaları aynı veriyi kullanır.
+  Future<void> ayYukle(DateTime ay, {bool yenile = false}) async {
+    final anahtar = Tarih.ayAnahtari(ay);
+    if (_yuklenenAylar.contains(anahtar)) return;
+    if (!yenile && _yukluAylar.contains(anahtar)) return;
+
+    _yuklenenAylar.add(anahtar);
+    if (_ayHatalari.remove(anahtar) != null) _bildir();
+    try {
+      final planlar = await _istek(() => PlanServisi.ayPlanlari(token, ay));
+      final gunler = <String, List<Plan>>{
+        for (var gun = 1; gun <= Tarih.aydakiGunSayisi(ay); gun++)
+          Tarih.apiBicimi(DateTime(ay.year, ay.month, gun)): <Plan>[],
+      };
+      for (final plan in planlar) {
+        gunler[Tarih.apiBicimi(plan.tarih)]?.add(plan);
+      }
+      gunler.forEach((gun, liste) {
+        _planlar[gun] = _sirala(liste);
+        _hatalar.remove(gun);
+      });
+      _yukluAylar.add(anahtar);
+    } on ApiHatasi catch (hata) {
+      _ayHatalari[anahtar] = hata.mesaj;
+    } finally {
+      _yuklenenAylar.remove(anahtar);
       _bildir();
     }
   }
