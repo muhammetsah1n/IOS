@@ -95,6 +95,7 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 | POST | `/auth/giris` | Giriş yapar (`e_posta`, `sifre`); token ve kullanıcıyı döndürür |
 | GET | `/auth/ben` | Token sahibinin bilgileri (`Authorization: Bearer <token>`) |
 | GET | `/plans` | Kullanıcının planları; `?tarih=2026-11-03` ile yalnızca o gün |
+| GET | `/plans/aylik?ay=2026-11` | Seçilen ayın tüm planları (aylık takvim için) |
 | GET | `/plans/{id}` | Tek plan |
 | POST | `/plans` | Plan ekler (`tarih`, `baslangic_saati`, `bitis_saati`, `baslik`, `aciklama`, `renk`, `tamamlandi`) |
 | PUT | `/plans/{id}` | Planı günceller (tüm alanlar gönderilir; "Bitti" işareti de bununla) |
@@ -117,6 +118,22 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 Gruba bağlı olmayan görevler, o günün adsız (`ad` boş) grubunda tutulur; haftalık yapılacaklar
 `tur = haftalik` olan, tarihi haftanın pazartesisi olan adsız grupta tutulur. Bu iki grup ilk görev
 eklenince kendiliğinden açılır, son görev silinince kendiliğinden silinir.
+
+| Yöntem | Adres | Açıklama |
+|---|---|---|
+| GET | `/listeler?ay=2026-11` | Ayın listeleri öğeleriyle birlikte; İzlediklerim ve Okuduklarım ay ilk açılınca kendiliğinden oluşturulur |
+| GET | `/listeler/{id}` | Tek liste |
+| POST | `/listeler` | Yeni liste oluşturur (`ay`, `ad` en fazla 24 karakter, `renk`) |
+| DELETE | `/listeler/{id}` | Listeyi öğeleriyle birlikte siler (İzlediklerim ve Okuduklarım silinemez) |
+| POST | `/liste-ogeleri` | Listeye öğe ekler (`liste_id`, `baslik` en fazla 40 karakter) |
+| DELETE | `/liste-ogeleri/{id}` | Öğeyi siler |
+| GET | `/gunluk-notlar?tarih=2026-11-03` | Günün notu; not yazılmadıysa `null` |
+| PUT | `/gunluk-notlar/{tarih}` | Günün notunu yazar ya da değiştirir (`metin`, en fazla 500 karakter) |
+| DELETE | `/gunluk-notlar/{tarih}` | Günün notunu siler |
+
+Listeler aya bağlıdır (`ay` = `2026-11`); aynı ayda aynı adla iki liste açılamaz (409).
+`renk` tasarımdaki sekiz renkten biri olmalıdır: `#1B2A4A`, `#B8673A`, `#3E8E6B`, `#D9667F`,
+`#4A7BD0`, `#D9A12B`, `#8B5CC9`, `#2AA7A7`. Her kullanıcının her güne en fazla bir notu olur.
 
 Swagger'da korumalı uç noktaları denemek için girişte dönen `access_token` değerini
 sağ üstteki **Authorize** butonuna yapıştırın.
@@ -152,7 +169,8 @@ flutter run --dart-define=API_ADRESI=http://192.168.1.20:8000
 | `kullanicilar` | ✅ 1. hafta |
 | `planlar` | ✅ 3. hafta |
 | `gorev_gruplari`, `gorevler` | ✅ 5. hafta |
-| `listeler`, `liste_ogeleri` | 6. hafta |
+| `listeler`, `liste_ogeleri` | ✅ 6. hafta |
+| `gunluk_notlar` | ✅ 6. hafta |
 | `aliskanliklar`, `aliskanlik_kayitlari` | 8. hafta |
 
 ## Haftalık ilerleme
@@ -175,3 +193,10 @@ flutter run --dart-define=API_ADRESI=http://192.168.1.20:8000
   (gruplar, tamamlanan / toplam sayacı, ilerleme çubuğu, grupsuz görevler, "Haftalık yapılacaklar");
   düzenleme modunda grup ve görev ekleme, yeniden adlandırma ve silme; Genel ekleme penceresinde
   "Yapılacak" (gün, grup, yeni grup) ve "Haftalık yapılacak" (hafta) formları.
+- **6. hafta:** Seçilen ayın planlarını getiren uç nokta (`/plans/aylik`); aylık takvim ekranı
+  (`GridView` ile ay ızgarası, günlerde plan çubukları, aylar arasında kaydırma, güne dokununca
+  Gün sekmesinin o günden açılması; günlük sayfadaki dört kareli buton aylık görünüme geçer);
+  `listeler` ve `liste_ogeleri` tabloları ve migration; İzlediklerim, Okuduklarım ve "Yeni liste
+  oluştur" (ad ve sekiz renkten biri), listelere öğe ekleme ve silme; `gunluk_notlar` tablosu,
+  migration ve günlük not uç noktaları; gün kartında "Günlük not" bölümü (500 karakter sayacı,
+  yazmaya ara verilince kendiliğinden kaydetme) ve Genel ekleme penceresinde "Günlük not" formu.
