@@ -6,19 +6,26 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
+import 'package:quick_tick/bilesenler/ay_takvimi.dart';
 import 'package:quick_tick/bilesenler/genel_ekleme.dart';
+import 'package:quick_tick/bilesenler/liste_karti.dart';
 import 'package:quick_tick/bilesenler/gun_karti.dart';
 import 'package:quick_tick/ekranlar/ana_iskelet.dart';
 import 'package:quick_tick/ekranlar/ana_sayfa.dart';
 import 'package:quick_tick/servisler/gorev_deposu.dart';
+import 'package:quick_tick/servisler/not_deposu.dart';
 import 'package:quick_tick/servisler/oturum.dart';
 import 'package:quick_tick/servisler/plan_deposu.dart';
 import 'package:quick_tick/yardimcilar/tarih.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-// API yerine bellekte plan, görev grubu ve görev tutan sahte sunucu
+// API yerine bellekte plan, görev grubu, görev, günlük not ve liste tutan sahte sunucu
 class SahteSunucu {
   final List<Map<String, dynamic>> planlar = [];
+  // Günlük notlar: tarih ("2026-11-11") → metin
+  final Map<String, String> notlar = {};
+  // Her liste: id, ad, ay, renk, varsayilan, ogeler (liste)
+  final List<Map<String, dynamic>> listeler = [];
   // Her grup: id, tarih, ad, tur, gorevler (liste)
   final List<Map<String, dynamic>> gruplar = [];
   final List<String> istekler = [];
@@ -53,6 +60,78 @@ class SahteSunucu {
   }
 
   List<Map<String, dynamic>> get tumGorevler => [for (final g in gruplar) ...(g['gorevler'] as List).cast()];
+
+  Map<String, dynamic> listeEkle(String ay, String ad, String renk, {bool varsayilan = false}) {
+    final liste = {
+      'id': ++_sonId,
+      'ad': ad,
+      'ay': ay,
+      'renk': renk,
+      'varsayilan': varsayilan,
+      'ogeler': <Map<String, dynamic>>[],
+    };
+    listeler.add(liste);
+    return liste;
+  }
+
+  // 6. hafta: aylık planlar, günlük notlar, listeler ve liste öğeleri
+  http.Response? _hafta6Istegi(http.Request istek) {
+    final yol = istek.url.path;
+    final govde = istek.body.isEmpty ? <String, dynamic>{} : jsonDecode(istek.body) as Map<String, dynamic>;
+    if (yol == '/plans/aylik') {
+      final ay = istek.url.queryParameters['ay']!;
+      return _json([for (final p in planlar) if ((p['tarih'] as String).startsWith('$ay-')) p]);
+    }
+    if (yol == '/gunluk-notlar') {
+      final tarih = istek.url.queryParameters['tarih']!;
+      final metin = notlar[tarih];
+      return _json(metin == null ? null : {'id': 1, 'tarih': tarih, 'metin': metin});
+    }
+    if (yol.startsWith('/gunluk-notlar/')) {
+      final tarih = yol.split('/').last;
+      if (istek.method == 'PUT') {
+        sonGovde = govde;
+        notlar[tarih] = (govde['metin'] as String).trim();
+        return _json({'id': 1, 'tarih': tarih, 'metin': notlar[tarih]});
+      }
+      notlar.remove(tarih);
+      return http.Response('', 204);
+    }
+    if (yol == '/listeler' && istek.method == 'GET') {
+      final ay = istek.url.queryParameters['ay']!;
+      if (!listeler.any((l) => l['ay'] == ay)) {
+        listeEkle(ay, 'İzlediklerim', '#1B2A4A', varsayilan: true);
+        listeEkle(ay, 'Okuduklarım', '#B8673A', varsayilan: true);
+      }
+      return _json([for (final l in listeler) if (l['ay'] == ay) l]);
+    }
+    if (yol == '/listeler' && istek.method == 'POST') {
+      sonGovde = govde;
+      if (listeler.any((l) => l['ay'] == govde['ay'] && l['ad'] == govde['ad'])) {
+        return _json({'detail': 'Bu ay için bu adla bir liste zaten var.'}, 409);
+      }
+      return _json(listeEkle(govde['ay'], govde['ad'], govde['renk']), 201);
+    }
+    if (yol.startsWith('/listeler/')) {
+      final id = int.parse(yol.split('/').last);
+      listeler.removeWhere((l) => l['id'] == id);
+      return http.Response('', 204);
+    }
+    if (yol == '/liste-ogeleri' && istek.method == 'POST') {
+      final liste = listeler.firstWhere((l) => l['id'] == govde['liste_id']);
+      final oge = {'id': ++_sonId, 'liste_id': liste['id'], 'baslik': (govde['baslik'] as String).trim()};
+      (liste['ogeler'] as List).add(oge);
+      return _json(oge, 201);
+    }
+    if (yol.startsWith('/liste-ogeleri/')) {
+      final id = int.parse(yol.split('/').last);
+      for (final l in listeler) {
+        (l['ogeler'] as List).removeWhere((o) => o['id'] == id);
+      }
+      return http.Response('', 204);
+    }
+    return null;
+  }
 
   http.Response? _gorevIstegi(http.Request istek) {
     final yol = istek.url.path;
@@ -111,7 +190,7 @@ class SahteSunucu {
   MockClient get istemci => MockClient((istek) async {
         istekler.add('${istek.method} ${istek.url.path}');
         final yol = istek.url.path;
-        final gorevYaniti = _gorevIstegi(istek);
+        final gorevYaniti = _gorevIstegi(istek) ?? _hafta6Istegi(istek);
         if (gorevYaniti != null) return gorevYaniti;
         if (yol == '/auth/giris') {
           return _json({
@@ -147,7 +226,7 @@ class SahteSunucu {
         return http.Response('', 204);
       });
 
-  static http.Response _json(Object veri, [int kod = 200]) => http.Response.bytes(
+  static http.Response _json(Object? veri, [int kod = 200]) => http.Response.bytes(
         utf8.encode(jsonEncode(veri)),
         kod,
         headers: {'content-type': 'application/json'},
@@ -177,6 +256,7 @@ void main() {
             ChangeNotifierProvider(create: (_) => Oturum()),
             ChangeNotifierProvider.value(value: depo),
             ChangeNotifierProvider(create: (_) => GorevDeposu(token: 't', oturumDustu: () {})),
+            ChangeNotifierProvider(create: (_) => NotDeposu(token: 't', oturumDustu: () {})),
           ],
           child: MaterialApp(home: Scaffold(body: AnaSayfa(profilAc: () {}))),
         ),
@@ -187,8 +267,10 @@ void main() {
       expect(find.text(Tarih.gunAdi(bugun)), findsOneWidget);
       expect(find.text('Toplantı'), findsOneWidget);
 
-      // Sonraki gün oku
-      await tester.tap(find.byTooltip('Sonraki gün'));
+      // Sağ üstte önceki/sonraki gün ve tam ekran butonları yok; günler kaydırılarak değişir
+      expect(find.byTooltip('Sonraki gün'), findsNothing);
+      expect(find.byTooltip('Günü tam ekran aç'), findsNothing);
+      await tester.fling(find.text('Toplantı'), const Offset(-300, 0), 1000);
       await tester.pumpAndSettle();
       expect(find.text('Yarınki koşu'), findsOneWidget);
       expect(Tarih.apiBicimi(depo.seciliGun), yarinMetin);
@@ -199,10 +281,16 @@ void main() {
       expect(find.text('Toplantı'), findsOneWidget);
       expect(Tarih.apiBicimi(depo.seciliGun), bugunMetin);
 
-      // Düzenleme modu
+      // Düzenleme modu: yazılar yerinden oynamaz
+      final baslikKonumu = tester.getTopLeft(find.text('Toplantı'));
+      final saatKonumu = tester.getTopLeft(find.text('10:00'));
       await tester.tap(find.byTooltip('Gün planını düzenle'));
       await tester.pumpAndSettle();
       expect(find.text('Bitti'), findsOneWidget);
+      // Açıklaması olmayan planda tasarımdaki gibi ikinci satırda "Açıklama" çıkar; yazılar sola göre yerinde kalır
+      expect(tester.getTopLeft(find.widgetWithText(TextField, 'Toplantı')).dx, baslikKonumu.dx);
+      expect(tester.getTopLeft(find.text('10:00')).dx, saatKonumu.dx);
+      expect(find.widgetWithText(TextField, 'Açıklama'), findsOneWidget);
       expect(find.text('Plan ekle'), findsOneWidget);
 
       // Adı değiştir ve Bitti'ye bas (alan açıkken)
@@ -245,20 +333,6 @@ void main() {
 
       // Gereksiz PUT gitmemeli: başlık(1) + tamamlandı(1)
       expect(sunucu.istekler.where((i) => i.startsWith('PUT')).length, 2);
-
-      // Günlük sayfa: tam ekran açılır, orada yarına geçilir, dönünce ana sayfa da yarında olur
-      await tester.tap(find.byTooltip('Günü tam ekran aç'));
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('Ana sayfaya dön'), findsOneWidget);
-      expect(find.byTooltip('Sonraki gün'), findsNothing);
-      await tester.fling(find.text('Proje toplantısı'), const Offset(-300, 0), 1000);
-      await tester.pumpAndSettle();
-      expect(find.text('Yarınki koşu'), findsOneWidget);
-      await tester.tap(find.byTooltip('Ana sayfaya dön'));
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('Sonraki gün'), findsOneWidget);
-      expect(find.text('Yarınki koşu'), findsOneWidget);
-      expect(Tarih.apiBicimi(depo.seciliGun), yarinMetin);
     }, () => sunucu.istemci);
   });
 
@@ -418,6 +492,7 @@ void main() {
         providers: [
           ChangeNotifierProvider(create: (_) => PlanDeposu(token: 't', oturumDustu: () {})),
           ChangeNotifierProvider.value(value: gorevler),
+          ChangeNotifierProvider(create: (_) => NotDeposu(token: 't', oturumDustu: () {})),
         ],
         child: MaterialApp(home: Scaffold(body: GunKarti(gun: gun))),
       ),
@@ -544,7 +619,9 @@ void main() {
       await tester.tap(find.text('Bitti'));
       await tester.pumpAndSettle();
       expect(depo.duzenlemeModu, isFalse);
-      expect(find.byType(TextField), findsNothing);
+      // Yalnızca her zaman açık olan "Günlük not" alanı kalır
+      expect(find.byType(TextField), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Bugün nasıl geçti? Kendine bir not bırak...'), findsOneWidget);
       expect(find.text('Faturayı öde'), findsOneWidget);
     }, () => sunucu.istemci);
   });
@@ -559,6 +636,7 @@ void main() {
         providers: [
           ChangeNotifierProvider(create: (_) => PlanDeposu(token: 't', oturumDustu: () {})),
           ChangeNotifierProvider(create: (_) => GorevDeposu(token: 't', oturumDustu: () {})),
+          ChangeNotifierProvider(create: (_) => NotDeposu(token: 't', oturumDustu: () {})),
         ],
         child: MaterialApp(home: Scaffold(body: GenelEkleme(baslangicGunu: gun, eklendi: eklendi))),
       ),
@@ -662,6 +740,291 @@ void main() {
       // Haftalık grup haftanın pazartesisine kaydedilir
       expect(sunucu.gruplar.single['tarih'], '2026-11-16');
       expect(eklenenGun, DateTime(2026, 11, 18));
+    }, () => sunucu.istemci);
+  });
+
+  // ---------- 6. hafta: Günlük not, aylık takvim, listeler ----------
+
+  testWidgets('günlük not: kayıtlı not görünür, yazınca kaydedilir, boşaltınca silinir', (tester) async {
+    final sunucu = SahteSunucu()..notlar['2026-11-11'] = 'Sunum iyi geçti';
+
+    await http.runWithClient(() async {
+      await gunKartiniAc(tester, DateTime(2026, 11, 11));
+
+      expect(find.text('Günlük not'), findsOneWidget);
+      expect(find.text('Sunum iyi geçti'), findsOneWidget);
+      expect(find.text('15 / 500'), findsOneWidget);
+
+      await tester.enterText(find.widgetWithText(TextField, 'Sunum iyi geçti'), 'Yeni not');
+      await tester.pump();
+      expect(find.text('8 / 500'), findsOneWidget);
+      // Yazmaya ara verilmeden kaydedilmez
+      expect(sunucu.istekler.where((i) => i.startsWith('PUT /gunluk-notlar')), isEmpty);
+      await tester.pump(const Duration(milliseconds: 900));
+      await tester.pumpAndSettle();
+      expect(sunucu.notlar['2026-11-11'], 'Yeni not');
+      expect(sunucu.istekler.where((i) => i.startsWith('PUT /gunluk-notlar')).length, 1);
+
+      // Alan boşaltılınca not silinir
+      await tester.enterText(find.widgetWithText(TextField, 'Yeni not'), '');
+      await tester.pump(const Duration(milliseconds: 900));
+      await tester.pumpAndSettle();
+      expect(sunucu.notlar.containsKey('2026-11-11'), isFalse);
+      expect(sunucu.istekler, contains('DELETE /gunluk-notlar/2026-11-11'));
+      expect(find.text('0 / 500'), findsOneWidget);
+    }, () => sunucu.istemci);
+  });
+
+  testWidgets('genel ekleme: günlük not formu günün notunu getirir ve kaydeder', (tester) async {
+    final sunucu = SahteSunucu()..notlar['2026-11-12'] = 'Eski not';
+    DateTime? eklenenGun;
+
+    await http.runWithClient(() async {
+      await genelEklemeyiAc(tester, DateTime(2026, 11, 11), (g) => eklenenGun = g);
+      // Günlük not artık hazır: hafta bilgisi yazmaz
+      expect(find.textContaining('6. haftada'), findsNothing);
+      await tester.tap(find.text('Günlük not'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Notu kaydet'), findsOneWidget);
+      expect(find.text('0 / 500'), findsOneWidget);
+
+      // Notu olan güne geçince not alana gelir
+      await tester.tap(find.bySemanticsLabel('12 Kasım, Perşembe'));
+      await tester.pumpAndSettle();
+      expect(find.text('Eski not'), findsOneWidget);
+      expect(find.text('8 / 500'), findsOneWidget);
+
+      await tester.enterText(find.widgetWithText(TextField, 'Eski not'), 'Yeni düşünceler');
+      await tester.pump();
+      await tester.tap(find.text('Notu kaydet'));
+      // Pencereyi üst ekran kapatır; burada yükleniyor simgesi döndüğü için yalnızca bekliyoruz
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(sunucu.notlar['2026-11-12'], 'Yeni düşünceler');
+      expect(eklenenGun, DateTime(2026, 11, 12));
+    }, () => sunucu.istemci);
+  });
+
+  test('aylık takvim ızgarası pazartesiden başlar, pazarda biter', () {
+    // 1 Kasım 2026 pazar: ızgara 26 Ekim'de başlar, 6 Aralık'ta biter (6 hafta)
+    final kasim = AyTakvimi.izgaraGunleri(DateTime(2026, 11));
+    expect(kasim.first, DateTime(2026, 10, 26));
+    expect(kasim.last, DateTime(2026, 12, 6));
+    expect(kasim.length, 42);
+    // 1 Şubat 2027 pazartesi, 28 Şubat pazar: tam 4 hafta
+    final subat = AyTakvimi.izgaraGunleri(DateTime(2027, 2));
+    expect(subat.first, DateTime(2027, 2, 1));
+    expect(subat.length, 28);
+    expect(Tarih.ayAnahtari(DateTime(2026, 9, 30)), '2026-09');
+    expect(Tarih.ayFarki(DateTime(2027, 1, 5), DateTime(2026, 11, 20)), 2);
+  });
+
+  testWidgets('aylık görünüm: takvimde planlar, güne dokununca Gün sekmesi o günden açılır', (tester) async {
+    tester.view.physicalSize = const Size(390 * 3, 1600 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+
+    final sunucu = SahteSunucu();
+    final bugun = DateTime.now();
+    final gun = DateTime(bugun.year, bugun.month, 15);
+    sunucu.ekle(Tarih.apiBicimi(gun), '09:00', '10:00', 'Diş');
+
+    await http.runWithClient(() async {
+      final oturum = Oturum();
+      await oturum.girisYap(ePosta: 's@ornek.com', sifre: 'x', beniHatirla: false);
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(value: oturum, child: const MaterialApp(home: AnaIskelet())),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Ay'));
+      await tester.pumpAndSettle();
+
+      expect(find.text(Tarih.ayAdi(bugun)), findsOneWidget);
+      expect(find.text('${bugun.year}'), findsOneWidget);
+      expect(sunucu.istekler, contains('GET /plans/aylik'));
+      // Plan, gününün hücresinde çubuk olarak görünür
+      expect(find.text('Diş'), findsOneWidget);
+      expect(find.text('İzlediklerim'), findsOneWidget);
+      expect(find.text('Okuduklarım'), findsOneWidget);
+
+      await tester.tap(find.bySemanticsLabel('15 ${Tarih.ayAdi(gun)}: Diş'));
+      await tester.pumpAndSettle();
+
+      // Gün sekmesi o günden açıldı
+      expect(find.text(Tarih.gunAdi(gun)), findsOneWidget);
+      expect(find.text('Diş'), findsOneWidget);
+      expect(find.text('İzlediklerim'), findsNothing);
+    }, () => sunucu.istemci);
+  });
+
+  testWidgets('aylık görünüm: listeye ekleme, silme ve yeni liste oluşturma', (tester) async {
+    tester.view.physicalSize = const Size(390 * 3, 1600 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+
+    final sunucu = SahteSunucu();
+    final ay = Tarih.ayAnahtari(DateTime.now());
+
+    await http.runWithClient(() async {
+      final oturum = Oturum();
+      await oturum.girisYap(ePosta: 's@ornek.com', sifre: 'x', beniHatirla: false);
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(value: oturum, child: const MaterialApp(home: AnaIskelet())),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ay'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Henüz bir şey eklenmedi'), findsNWidgets(2));
+
+      // Kalemle ekleme satırı açılır; art arda eklenebilir
+      await tester.tap(find.byTooltip('Okuduklarım listesini düzenle'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Başlık'), 'Simyacı');
+      await tester.tap(find.byTooltip('Ekle'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Başlık'), 'Sefiller');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(find.text('Simyacı'), findsOneWidget);
+      expect(find.text('Sefiller'), findsOneWidget);
+      final okuduklarim = sunucu.listeler.firstWhere((l) => l['ay'] == ay && l['ad'] == 'Okuduklarım');
+      expect([for (final o in okuduklarim['ogeler'] as List) o['baslik']], ['Simyacı', 'Sefiller']);
+
+      // Düzenlemede noktalar × olur; × öğeyi siler
+      await tester.tap(find.bySemanticsLabel('Simyacı öğesini sil'));
+      await tester.pumpAndSettle();
+      expect(find.text('Simyacı'), findsNothing);
+      expect((okuduklarim['ogeler'] as List).length, 1);
+
+      // Kalem tekrar basılınca düzenleme kapanır
+      await tester.tap(find.byTooltip('Okuduklarım listesini düzenle'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(TextField, 'Başlık'), findsNothing);
+      expect(find.bySemanticsLabel('Sefiller öğesini sil'), findsNothing);
+
+      // Yeni liste: ad ve renk seçilir
+      await tester.tap(find.text('Yeni liste oluştur'));
+      await tester.pumpAndSettle();
+      expect(find.text('Liste Adı'), findsOneWidget);
+      await tester.enterText(find.widgetWithText(TextField, 'Örn. Gezilecek yerler'), 'Gezi');
+      await tester.tap(find.bySemanticsLabel('Renk 3'));
+      await tester.pump();
+      await tester.tap(find.text('Oluştur'));
+      await tester.pumpAndSettle();
+      expect(sunucu.sonGovde, {'ay': ay, 'ad': 'Gezi', 'renk': '#3E8E6B'});
+      expect(find.text('Gezi'), findsOneWidget);
+      expect(find.text('Yeni liste oluştur'), findsOneWidget);
+
+      // Aynı adla ikinci liste açılamaz; sunucunun mesajı gösterilir
+      await tester.tap(find.text('Yeni liste oluştur'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Örn. Gezilecek yerler'), 'Gezi');
+      await tester.tap(find.text('Oluştur'));
+      await tester.pumpAndSettle();
+      expect(find.text('Bu ay için bu adla bir liste zaten var.'), findsOneWidget);
+      await tester.tap(find.text('Vazgeç'));
+      await tester.pumpAndSettle();
+
+      // Kullanıcının açtığı liste silinebilir; İzlediklerim silinemez
+      await tester.tap(find.byTooltip('İzlediklerim listesini düzenle'));
+      await tester.pumpAndSettle();
+      expect(find.text('Listeyi sil'), findsNothing);
+      await tester.tap(find.byTooltip('Gezi listesini düzenle'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Listeyi sil'));
+      await tester.pumpAndSettle();
+      expect(find.text('Gezi'), findsNothing);
+      expect(sunucu.listeler.where((l) => l['ad'] == 'Gezi'), isEmpty);
+    }, () => sunucu.istemci);
+  });
+
+  testWidgets('klavye açılınca alt menü gizlenir', (tester) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final sunucu = SahteSunucu();
+
+    await http.runWithClient(() async {
+      final oturum = Oturum();
+      await oturum.girisYap(ePosta: 's@ornek.com', sifre: 'x', beniHatirla: false);
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(value: oturum, child: const MaterialApp(home: AnaIskelet())),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Genel ekleme'), findsOneWidget);
+
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300 * 3);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Genel ekleme'), findsNothing);
+      expect(find.text('Gün'), findsNothing);
+
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Genel ekleme'), findsOneWidget);
+    }, () => sunucu.istemci);
+  });
+
+  testWidgets('aylık görünüm: liste kartları kısa sütunun altına boşluksuz dizilir', (tester) async {
+    tester.view.physicalSize = const Size(390 * 3, 1600 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+
+    final sunucu = SahteSunucu();
+    final ay = Tarih.ayAnahtari(DateTime.now());
+    final izl = sunucu.listeEkle(ay, 'İzlediklerim', '#1B2A4A', varsayilan: true);
+    sunucu.listeEkle(ay, 'Okuduklarım', '#B8673A', varsayilan: true);
+    sunucu.listeEkle(ay, 'Gezi', '#3E8E6B');
+    for (final baslik in ['Dune', 'Dark', 'Ayla', 'Fleabag']) {
+      (izl['ogeler'] as List).add({'id': baslik.hashCode, 'liste_id': izl['id'], 'baslik': baslik});
+    }
+
+    await http.runWithClient(() async {
+      final oturum = Oturum();
+      await oturum.girisYap(ePosta: 's@ornek.com', sifre: 'x', beniHatirla: false);
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(value: oturum, child: const MaterialApp(home: AnaIskelet())),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ay'));
+      await tester.pumpAndSettle();
+
+      // İzlediklerim uzun (solda), Okuduklarım kısa (sağda); Gezi kısa olan sağ sütuna, Okuduklarım'ın hemen altına gelir
+      Rect kart(String ad) => tester.getRect(find.ancestor(of: find.text(ad), matching: find.byType(ListeKarti)));
+      final okuduklarim = kart('Okuduklarım');
+      final gezi = kart('Gezi');
+      expect(okuduklarim.left, greaterThan(kart('İzlediklerim').left));
+      expect(gezi.left, okuduklarim.left);
+      expect(gezi.top, okuduklarim.bottom + 12);
+      expect(gezi.top, lessThan(kart('İzlediklerim').bottom));
+    }, () => sunucu.istemci);
+  });
+
+  testWidgets('plan düzenleme: açıklaması olmayan plana açıklama eklenir', (tester) async {
+    final sunucu = SahteSunucu()..ekle('2026-11-11', '10:00', '11:00', 'Koşu');
+
+    await http.runWithClient(() async {
+      await gunKartiniAc(tester, DateTime(2026, 11, 11));
+      await tester.tap(find.byTooltip('Gün planını düzenle'));
+      await tester.pumpAndSettle();
+
+      // Başlığın altındaki "Açıklama" satırına dokununca açıklama alanı açılır
+      final aciklama = find.widgetWithText(TextField, 'Açıklama');
+      await tester.tap(aciklama);
+      await tester.pump();
+      expect(tester.widget<TextField>(aciklama).focusNode!.hasFocus, isTrue);
+
+      tester.testTextInput.enterText('Sahil yolu');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(sunucu.planlar.single['aciklama'], 'Sahil yolu');
     }, () => sunucu.istemci);
   });
 }

@@ -74,31 +74,6 @@ class YaziBaglantisi extends StatelessWidget {
   }
 }
 
-// Ana sayfanın sağ üstündeki yuvarlak, kenarlıklı ikon butonları (sayfa değiştir, önceki/sonraki gün)
-class YuvarlakButon extends StatelessWidget {
-  final IconData ikon;
-  final String aciklama;
-  final VoidCallback onTap;
-
-  const YuvarlakButon({super.key, required this.ikon, required this.aciklama, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: aciklama,
-      child: Material(
-        color: Renkler.arkaPlan,
-        shape: const CircleBorder(side: BorderSide(color: Renkler.kenarlik)),
-        child: InkWell(
-          onTap: onTap,
-          customBorder: const CircleBorder(),
-          child: SizedBox(width: 44, height: 44, child: Icon(ikon, size: 22, color: Renkler.koyuMetin)),
-        ),
-      ),
-    );
-  }
-}
-
 // "Hesabın yok mu? Kayıt ol" gibi alt satır
 class AltBaglantiSatiri extends StatelessWidget {
   final String soru;

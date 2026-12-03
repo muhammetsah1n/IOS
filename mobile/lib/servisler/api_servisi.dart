@@ -27,6 +27,12 @@ class ApiServisi {
         as Map<String, dynamic>;
   }
 
+  // Kayıt yoksa null döndüren uç noktalar için (ör. GET /gunluk-notlar: o güne not yazılmadıysa)
+  static Future<Map<String, dynamic>?> getVeyaBos(String yol, {String? token}) async {
+    return await _istek(() => http.get(Uri.parse('$apiAdresi$yol'), headers: _basliklar(token)))
+        as Map<String, dynamic>?;
+  }
+
   // Liste döndüren uç noktalar için (ör. GET /plans)
   static Future<List<dynamic>> getListe(String yol, {String? token}) async {
     return await _istek(() => http.get(Uri.parse('$apiAdresi$yol'), headers: _basliklar(token)))
@@ -56,8 +62,8 @@ class ApiServisi {
     };
   }
 
-  // Yanıt gövdesini çözer: nesne için Map, liste için List döner (204'te boş Map)
-  static Future<Object> _istek(Future<http.Response> Function() gonder) async {
+  // Yanıt gövdesini çözer: nesne için Map, liste için List, JSON null için null döner (204'te boş Map)
+  static Future<Object?> _istek(Future<http.Response> Function() gonder) async {
     final http.Response yanit;
     try {
       yanit = await gonder().timeout(_zamanAsimi);
@@ -67,10 +73,10 @@ class ApiServisi {
       throw const ApiHatasi('Sunucuya bağlanılamadı. İnternet bağlantını kontrol et.');
     }
 
-    final Object veri;
+    final Object? veri;
     try {
       final govde = utf8.decode(yanit.bodyBytes);
-      veri = govde.isEmpty ? <String, dynamic>{} : jsonDecode(govde) as Object;
+      veri = govde.isEmpty ? <String, dynamic>{} : jsonDecode(govde);
     } on FormatException {
       // Ör. sunucu hatasında (500) JSON yerine düz metin dönebilir
       throw ApiHatasi('Sunucuda bir hata oluştu.', durumKodu: yanit.statusCode);
@@ -82,7 +88,7 @@ class ApiServisi {
 
   // FastAPI hataları {"detail": "..."} biçiminde gelir.
   // Doğrulama (422) hatalarında detail bir liste olur; o durumda genel bir mesaj gösterilir.
-  static String _hataMesaji(Object veri) {
+  static String _hataMesaji(Object? veri) {
     final detay = veri is Map<String, dynamic> ? veri['detail'] : null;
     if (detay is String) return detay;
     return 'Girilen bilgiler geçersiz.';

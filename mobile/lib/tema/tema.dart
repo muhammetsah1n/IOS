@@ -20,6 +20,26 @@ class Tema {
     );
   }
 
+  // Kenarlıksız, zeminsiz yazı alanı: yazı normal metinle aynı yerde ve aynı boyutta durur.
+  // InputDecoration.collapsed temadaki çerçeveleri (enabledBorder, focusedBorder) devraldığı için
+  // her çerçeve burada ayrıca kaldırılır; yoksa yazının etrafında kutu çıkar.
+  static InputDecoration sadeAlan({String? ipucu, TextStyle? ipucuStili}) {
+    return InputDecoration(
+      isCollapsed: true,
+      isDense: true,
+      filled: false,
+      contentPadding: EdgeInsets.zero,
+      hintText: ipucu,
+      hintStyle: ipucuStili,
+      border: InputBorder.none,
+      enabledBorder: InputBorder.none,
+      focusedBorder: InputBorder.none,
+      errorBorder: InputBorder.none,
+      focusedErrorBorder: InputBorder.none,
+      disabledBorder: InputBorder.none,
+    );
+  }
+
   static ThemeData get acik {
     OutlineInputBorder kenar(Color renk, [double kalinlik = 1]) => OutlineInputBorder(
       borderRadius: BorderRadius.circular(16),

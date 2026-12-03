@@ -52,6 +52,7 @@ class PlanKarti extends StatelessWidget {
                       plan.baslik,
                       style: TextStyle(
                         fontSize: 16,
+                        height: 1.3,
                         fontWeight: FontWeight.w700,
                         color: Renkler.koyuMetin,
                         decoration: plan.tamamlandi ? TextDecoration.lineThrough : null,
@@ -59,7 +60,7 @@ class PlanKarti extends StatelessWidget {
                     ),
                     if (plan.aciklama != null) ...[
                       const SizedBox(height: 2),
-                      Text(plan.aciklama!, style: TextStyle(fontSize: 13, color: yazi)),
+                      Text(plan.aciklama!, style: TextStyle(fontSize: 13, height: 1.3, color: yazi)),
                     ],
                   ],
                 ),

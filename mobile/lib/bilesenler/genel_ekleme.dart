@@ -6,14 +6,16 @@ import '../modeller/gorev.dart';
 import '../modeller/plan.dart';
 import '../servisler/api_servisi.dart';
 import '../servisler/gorev_deposu.dart';
+import '../servisler/not_deposu.dart';
 import '../servisler/plan_deposu.dart';
 import '../tema/renkler.dart';
 import '../tema/tema.dart';
 import '../yardimcilar/tarih.dart';
+import 'gunluk_not.dart' show GunlukNot, NotSayaci;
 
 // Alt menüdeki + ile açılan "Genel ekleme" penceresi.
 // Önce ne ekleneceği seçilir, sonra o türün formu doldurulur.
-// Gün planı, Yapılacak ve Haftalık yapılacak çalışıyor; diğer türler kendi haftalarında açılacak.
+// Gün planı, Yapılacak, Haftalık yapılacak ve Günlük not çalışıyor; Alışkanlık 8. haftada açılacak.
 class GenelEkleme extends StatefulWidget {
   // Formun başlangıçta seçili günü (ekranda görünen gün)
   final DateTime baslangicGunu;
@@ -27,7 +29,7 @@ class GenelEkleme extends StatefulWidget {
 }
 
 class _GenelEklemeState extends State<GenelEkleme> {
-  // null: tür seçme adımı; 'plan', 'yapilacak' ya da 'haftalik': o türün formu
+  // null: tür seçme adımı; 'plan', 'yapilacak', 'haftalik' ya da 'not': o türün formu
   String? _secilenTur;
 
   Widget _adim() {
@@ -36,6 +38,8 @@ class _GenelEklemeState extends State<GenelEkleme> {
     switch (_secilenTur) {
       case 'plan':
         return _PlanFormu(baslangicGunu: widget.baslangicGunu, geri: geri, eklendi: widget.eklendi);
+      case 'not':
+        return _NotFormu(baslangicGunu: widget.baslangicGunu, geri: geri, eklendi: widget.eklendi);
       case 'yapilacak':
       case 'haftalik':
         return _YapilacakFormu(
@@ -131,8 +135,7 @@ class _TurSecimi extends StatelessWidget {
           zemin: const Color(0xFFFFF0D2),
           baslik: 'Günlük not',
           aciklama: 'O güne dair kendine bir not bırak',
-          yakindaHaftasi: '6. haftada',
-          onTap: () => yakinda('6. haftada'),
+          onTap: () => sec('not'),
         ),
       ],
     );
@@ -517,6 +520,118 @@ class _YapilacakFormuState extends State<_YapilacakFormu> {
   }
 }
 
+// 2. adım: "Günlük not" formu (gün, not). Seçilen günün notu varsa alanda hazır gelir ve değiştirilir;
+// alan boşaltılıp kaydedilirse not silinir.
+class _NotFormu extends StatefulWidget {
+  final DateTime baslangicGunu;
+  final VoidCallback geri;
+  final ValueChanged<DateTime> eklendi;
+
+  const _NotFormu({required this.baslangicGunu, required this.geri, required this.eklendi});
+
+  @override
+  State<_NotFormu> createState() => _NotFormuState();
+}
+
+class _NotFormuState extends State<_NotFormu> {
+  final _not = TextEditingController();
+  late DateTime _gun = widget.baslangicGunu;
+  bool _gonderiliyor = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Sayaç yazdıkça güncellenir
+    _not.addListener(() => setState(() {}));
+    _doldur(_gun);
+  }
+
+  @override
+  void dispose() {
+    _not.dispose();
+    super.dispose();
+  }
+
+  // Günün kayıtlı notunu alana yazar (gün değiştirilince de)
+  Future<void> _doldur(DateTime gun) async {
+    final depo = context.read<NotDeposu>();
+    await depo.yukle(gun);
+    if (!mounted || Tarih.gunFarki(gun, _gun) != 0) return;
+    _not.text = depo.not(gun) ?? '';
+  }
+
+  void _gunSecildi(DateTime gun) {
+    setState(() => _gun = gun);
+    _doldur(gun);
+  }
+
+  Future<void> _kaydet() async {
+    final depo = context.read<NotDeposu>();
+    final mesajlar = ScaffoldMessenger.of(context);
+    setState(() => _gonderiliyor = true);
+    try {
+      await depo.kaydet(_gun, _not.text);
+      widget.eklendi(_gun);
+    } on ApiHatasi catch (hata) {
+      mesajlar.showSnackBar(SnackBar(content: Text(hata.mesaj)));
+      if (mounted) setState(() => _gonderiliyor = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
+            children: [
+              _FormBasligi(baslik: 'Günlük not', geri: widget.geri),
+              const SizedBox(height: 18),
+              _GunSecici(gun: _gun, gunSecildi: _gunSecildi),
+              const SizedBox(height: 18),
+              const _Etiket('Not'),
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                decoration: BoxDecoration(color: Renkler.acikGriZemin, borderRadius: BorderRadius.circular(14)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 140),
+                      child: TextField(
+                        controller: _not,
+                        maxLines: null,
+                        keyboardType: TextInputType.multiline,
+                        textCapitalization: TextCapitalization.sentences,
+                        inputFormatters: [LengthLimitingTextInputFormatter(GunlukNot.enFazla)],
+                        style: const TextStyle(fontSize: 15, height: 1.5, color: Renkler.koyuMetin),
+                        decoration: Tema.sadeAlan(
+                          ipucu: 'Bugün nasıl geçti? Kendine bir not bırak...',
+                          ipucuStili: TextStyle(
+                            fontSize: 15,
+                            height: 1.5,
+                            color: Renkler.griMetin.withValues(alpha: 0.7),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    NotSayaci(uzunluk: _not.text.characters.length),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        // Not formu her zaman gönderilebilir (boş not, günün notunu siler)
+        _GonderAlani(gecerli: true, yukleniyor: _gonderiliyor, onPressed: _kaydet, yazi: 'Notu kaydet'),
+      ],
+    );
+  }
+}
+
 // Formların üstü: geri butonu ve türün adı
 class _FormBasligi extends StatelessWidget {
   final String baslik;
@@ -604,8 +719,15 @@ class _GonderAlani extends StatelessWidget {
   final bool gecerli;
   final bool yukleniyor;
   final VoidCallback onPressed;
+  // Not formunda "Notu kaydet", diğerlerinde "Ekle"
+  final String yazi;
 
-  const _GonderAlani({required this.gecerli, required this.yukleniyor, required this.onPressed});
+  const _GonderAlani({
+    required this.gecerli,
+    required this.yukleniyor,
+    required this.onPressed,
+    this.yazi = 'Ekle',
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -635,7 +757,7 @@ class _GonderAlani extends StatelessWidget {
                     height: 22,
                     child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
                   )
-                : const Text('Ekle'),
+                : Text(yazi),
           ),
         ),
       ),

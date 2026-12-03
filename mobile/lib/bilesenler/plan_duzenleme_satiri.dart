@@ -6,8 +6,11 @@ import '../modeller/plan.dart';
 import '../servisler/api_servisi.dart';
 import '../servisler/plan_deposu.dart';
 import '../tema/renkler.dart';
+import '../tema/tema.dart';
+import 'kesikli_cerceve.dart';
 
 // Düzenleme modunda bir plan: saatler, ad ve açıklama değiştirilebilir, plan silinebilir.
+// Yerleşim normal plan kartıyla aynıdır; açıklama her zaman ikinci satırdadır. Kutunun çerçevesi noktalı açık mavi olur.
 // Saatlere dokununca saat seçici açılır. Yazılar, alandan çıkınca ya da "Bitti"ye basınca kaydedilir.
 class PlanDuzenlemeSatiri extends StatefulWidget {
   final Plan plan;
@@ -19,8 +22,6 @@ class PlanDuzenlemeSatiri extends StatefulWidget {
 }
 
 class _PlanDuzenlemeSatiriState extends State<PlanDuzenlemeSatiri> {
-  static const _alanZemini = Color(0x1A0E1424);
-
   late final TextEditingController _baslik = TextEditingController(text: widget.plan.baslik);
   late final TextEditingController _aciklama = TextEditingController(text: widget.plan.aciklama ?? '');
   final FocusNode _baslikOdagi = FocusNode();
@@ -118,10 +119,8 @@ class _PlanDuzenlemeSatiriState extends State<PlanDuzenlemeSatiri> {
       hourLabelText: 'Saat',
       minuteLabelText: 'Dakika',
       // 24 saatlik gösterim (ÖÖ/ÖS olmadan)
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
-        child: child!,
-      ),
+      builder: (context, child) =>
+          MediaQuery(data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true), child: child!),
     );
     if (secilen == null || !mounted) return;
 
@@ -147,70 +146,106 @@ class _PlanDuzenlemeSatiriState extends State<PlanDuzenlemeSatiri> {
   Widget build(BuildContext context) {
     final plan = widget.plan;
     final yazi = plan.yaziRengi;
+    final baslikStili = const TextStyle(
+      fontSize: 16,
+      height: 1.3,
+      fontWeight: FontWeight.w700,
+      color: Renkler.koyuMetin,
+    );
+    final aciklamaStili = TextStyle(fontSize: 13, height: 1.3, color: yazi);
 
-    return Container(
-      constraints: const BoxConstraints(minHeight: 56),
-      padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
-      decoration: BoxDecoration(color: plan.zeminRengi, borderRadius: BorderRadius.circular(16)),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 44,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _SaatKutusu(
-                  saat: plan.baslangic,
-                  etiket: 'Başlangıç saati',
-                  yukseklik: 24,
-                  stil: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Renkler.koyuMetin),
-                  onTap: () => _saatSec(baslangicMi: true),
+    // Yerleşim, normal görünümdeki plan kartıyla (PlanKarti) birebir aynıdır;
+    // yalnızca yazılar düzenlenebilir olur ve sağdaki onay kutusunun yerine çöp kutusu gelir
+    return KesikliCerceve(
+      acik: true,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 56),
+        padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
+        decoration: BoxDecoration(color: plan.zeminRengi, borderRadius: BorderRadius.circular(16)),
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                width: 44,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _SaatYazisi(
+                      saat: plan.baslangic,
+                      etiket: 'Başlangıç saati',
+                      stil: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: yazi),
+                      onTap: () => _saatSec(baslangicMi: true),
+                    ),
+                    _SaatYazisi(
+                      saat: plan.bitis,
+                      etiket: 'Bitiş saati',
+                      stil: TextStyle(fontSize: 13, color: yazi.withValues(alpha: 0.75)),
+                      onTap: () => _saatSec(baslangicMi: false),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 2),
-                _SaatKutusu(
-                  saat: plan.bitis,
-                  etiket: 'Bitiş saati',
-                  yukseklik: 22,
-                  stil: const TextStyle(fontSize: 12, color: Renkler.koyuMetin),
-                  onTap: () => _saatSec(baslangicMi: false),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Container(width: 1, height: 40, color: yazi.withValues(alpha: 0.3)),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _yaziAlani(
-                    denetleyici: _baslik,
-                    odak: _baslikOdagi,
-                    ipucu: 'Plan adı',
-                    enFazla: 200,
-                    stil: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Renkler.koyuMetin),
-                  ),
-                  const SizedBox(height: 2),
-                  _yaziAlani(
-                    denetleyici: _aciklama,
-                    odak: _aciklamaOdagi,
-                    ipucu: 'Açıklama',
-                    enFazla: 500,
-                    stil: const TextStyle(fontSize: 12, color: Renkler.koyuMetin),
-                  ),
-                ],
               ),
-            ),
+              const SizedBox(width: 12),
+              Container(width: 1, margin: const EdgeInsets.symmetric(vertical: 6), color: yazi.withValues(alpha: 0.3)),
+              const SizedBox(width: 12),
+              Expanded(
+                // Sütunun başlık dışındaki boş yerlerine dokununca da açıklama alanı açılır
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _aciklamaOdagi.requestFocus(),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _yaziAlani(
+                          denetleyici: _baslik,
+                          odak: _baslikOdagi,
+                          ipucu: 'Plan adı',
+                          enFazla: 200,
+                          stil: baslikStili,
+                        ),
+                        // Tasarımdaki gibi açıklama her zaman başlığın altında ikinci satırdır;
+                        // açıklaması olmayan planda soluk "Açıklama" yazısı görünür
+                        const SizedBox(height: 2),
+                        _yaziAlani(
+                          denetleyici: _aciklama,
+                          odak: _aciklamaOdagi,
+                          ipucu: 'Açıklama',
+                          enFazla: 500,
+                          stil: aciklamaStili,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Center(
+                child: Semantics(
+                  button: true,
+                  label: 'Planı sil',
+                  excludeSemantics: true,
+                  child: Tooltip(
+                    message: 'Planı sil',
+                    child: InkResponse(
+                      onTap: _sil,
+                      radius: 22,
+                      child: const SizedBox(
+                        width: 44,
+                        height: 44,
+                        child: Icon(Icons.delete_outline_rounded, size: 26, color: Renkler.hata),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-          IconButton(
-            onPressed: _sil,
-            tooltip: 'Planı sil',
-            icon: const Icon(Icons.delete_outline_rounded, size: 20, color: Renkler.hata),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -222,11 +257,6 @@ class _PlanDuzenlemeSatiriState extends State<PlanDuzenlemeSatiri> {
     required int enFazla,
     required TextStyle stil,
   }) {
-    // Temadaki kenarlıklar yerine tasarımdaki gibi kenarlıksız, hafif koyu zeminli alan
-    const kenar = OutlineInputBorder(
-      borderRadius: BorderRadius.all(Radius.circular(7)),
-      borderSide: BorderSide.none,
-    );
     return TextField(
       controller: denetleyici,
       focusNode: odak,
@@ -234,36 +264,22 @@ class _PlanDuzenlemeSatiriState extends State<PlanDuzenlemeSatiri> {
       textInputAction: TextInputAction.done,
       inputFormatters: [LengthLimitingTextInputFormatter(enFazla)],
       onSubmitted: (_) => _kaydet(),
-      decoration: InputDecoration(
-        isDense: true,
-        filled: true,
-        fillColor: _alanZemini,
-        hintText: ipucu,
-        hintStyle: stil.copyWith(fontWeight: FontWeight.w400, color: Renkler.griMetin),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        border: kenar,
-        enabledBorder: kenar,
-        focusedBorder: kenar,
+      decoration: Tema.sadeAlan(
+        ipucu: ipucu,
+        ipucuStili: stil.copyWith(fontWeight: FontWeight.w400, color: Renkler.griMetin.withValues(alpha: 0.8)),
       ),
     );
   }
 }
 
-// Dokununca saat seçiciyi açan küçük saat kutusu
-class _SaatKutusu extends StatelessWidget {
+// Dokununca saat seçiciyi açan saat yazısı; normal görünümdeki saatle aynı yerde ve boyutta durur
+class _SaatYazisi extends StatelessWidget {
   final String saat;
   final String etiket;
-  final double yukseklik;
   final TextStyle stil;
   final VoidCallback onTap;
 
-  const _SaatKutusu({
-    required this.saat,
-    required this.etiket,
-    required this.yukseklik,
-    required this.stil,
-    required this.onTap,
-  });
+  const _SaatYazisi({required this.saat, required this.etiket, required this.stil, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -271,18 +287,10 @@ class _SaatKutusu extends StatelessWidget {
       button: true,
       label: '$etiket $saat',
       excludeSemantics: true,
-      child: Material(
-        color: _PlanDuzenlemeSatiriState._alanZemini,
-        borderRadius: BorderRadius.circular(7),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(7),
-          child: SizedBox(
-            width: 44,
-            height: yukseklik,
-            child: Center(child: Text(saat, style: stil)),
-          ),
-        ),
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Text(saat, style: stil),
       ),
     );
   }
