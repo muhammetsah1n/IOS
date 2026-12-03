@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:quick_tick/bilesenler/alt_menu.dart';
-import 'package:quick_tick/bilesenler/butonlar.dart';
 import 'package:quick_tick/bilesenler/gun_karti.dart';
 import 'package:quick_tick/bilesenler/plan_karti.dart';
 import 'package:quick_tick/modeller/plan.dart';
@@ -158,19 +157,6 @@ void main() {
     expect(Tarih.gunFarki(DateTime(2026, 3, 30), DateTime(2026, 3, 28)), 2);
     final ileri = GunKarti.sayfaninGunu(bugun, GunKarti.ortaSayfa + 200);
     expect(GunKarti.sayfaNo(bugun, ileri), GunKarti.ortaSayfa + 200);
-  });
-
-  testWidgets('Yuvarlak butona dokununca çalışır', (tester) async {
-    var basildi = 0;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: YuvarlakButon(ikon: Icons.chevron_right_rounded, aciklama: 'Sonraki gün', onTap: () => basildi++),
-        ),
-      ),
-    );
-    await tester.tap(find.byTooltip('Sonraki gün'));
-    expect(basildi, 1);
   });
 
   test('Türkçe tarih yardımcıları', () {

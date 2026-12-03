@@ -467,7 +467,15 @@ class _EkleButonu extends StatelessWidget {
             children: [
               const Icon(Icons.add_rounded, size: 18, color: Renkler.lacivert),
               const SizedBox(width: 8),
-              Text(yazi, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Renkler.lacivert)),
+              // Dar ekranlarda iki düğme yan yana sığmazsa yazı kısaltılır, taşmaz
+              Flexible(
+                child: Text(
+                  yazi,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Renkler.lacivert),
+                ),
+              ),
             ],
           ),
         ),
@@ -585,10 +593,7 @@ class _SatirIciYaziState extends State<SatirIciYazi> {
       textInputAction: TextInputAction.done,
       inputFormatters: [LengthLimitingTextInputFormatter(widget.enFazla)],
       onSubmitted: (_) => _odak.unfocus(),
-      decoration: InputDecoration.collapsed(hintText: widget.etiket).copyWith(
-        filled: false,
-        hintStyle: widget.stil.copyWith(color: Renkler.griMetin),
-      ),
+      decoration: Tema.sadeAlan(ipucu: widget.etiket, ipucuStili: widget.stil.copyWith(color: Renkler.griMetin)),
     );
   }
 }
