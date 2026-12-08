@@ -1,19 +1,27 @@
 from fastapi import Depends, FastAPI
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.config import YUKLEME_KLASORU
 from app.database import get_db
-from app.routers import auth, gorevler, gunluk_notlar, listeler, planlar
+from app.routers import auth, gorevler, gunluk_notlar, listeler, planlar, profil, sifre_sifirlama
 
-app = FastAPI(title="Quick-TicK API", version="0.6.0")
+app = FastAPI(title="Quick-TicK API", version="0.7.0")
 
 app.include_router(auth.router)
+app.include_router(sifre_sifirlama.router)
+app.include_router(profil.router)
 app.include_router(planlar.router)
 app.include_router(gorevler.grup_router)
 app.include_router(gorevler.gorev_router)
 app.include_router(listeler.liste_router)
 app.include_router(listeler.oge_router)
 app.include_router(gunluk_notlar.router)
+
+# Yüklenen profil ve kapak fotoğrafları /uploads/... adresinden okunur
+YUKLEME_KLASORU.mkdir(parents=True, exist_ok=True)
+app.mount("/uploads", StaticFiles(directory=YUKLEME_KLASORU), name="uploads")
 
 
 @app.get("/")

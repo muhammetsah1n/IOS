@@ -11,6 +11,7 @@ import '../servisler/oturum.dart';
 import '../tema/tema.dart';
 import '../yardimcilar/dogrulayicilar.dart';
 import 'kayit_ekrani.dart';
+import 'sifremi_unuttum_ekrani.dart';
 
 class GirisEkrani extends StatefulWidget {
   const GirisEkrani({super.key});
@@ -54,9 +55,7 @@ class _GirisEkraniState extends State<GirisEkrani> {
   }
 
   void _sifremiUnuttum() {
-    // Şifremi unuttum ekranı 7. haftada eklenecek
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Şifre sıfırlama ekranı yakında eklenecek.')));
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SifremiUnuttumEkrani()));
   }
 
   @override

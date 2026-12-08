@@ -39,6 +39,9 @@ class KullaniciYaniti(BaseModel):
     kullanici_adi: str | None
     e_posta: str
     rol: str
+    # Fotoğrafların API'deki adresi (ör. /uploads/profil/3f2a....png); yüklenmediyse null
+    profil_foto: str | None
+    kapak_foto: str | None
 
 
 class TokenYaniti(BaseModel):

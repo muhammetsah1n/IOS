@@ -29,4 +29,15 @@ class Dogrulayicilar {
     if (deger == null || deger.isEmpty || deger != sifre) return 'Şifreler eşleşmiyor.';
     return null;
   }
+
+  static String? kullaniciAdi(String? deger) {
+    if (deger == null || deger.trim().length < 2) return 'Kullanıcı adı en az 2 karakter olmalı.';
+    return null;
+  }
+
+  // Şifre sıfırlamada e-postaya gelen 6 haneli kod
+  static String? kod(String? deger) {
+    if (deger == null || !RegExp(r'^\d{6}$').hasMatch(deger.trim())) return '6 haneli kodu gir.';
+    return null;
+  }
 }
