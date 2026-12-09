@@ -50,6 +50,12 @@ class Oturum extends ChangeNotifier {
     await _oturumuAc(veri, kaydet: false);
   }
 
+  // Profil ekranlarında bilgi ya da fotoğraf değişince API'nin döndürdüğü son hâl yazılır
+  void kullaniciyiGuncelle(Kullanici kullanici) {
+    _kullanici = kullanici;
+    notifyListeners();
+  }
+
   Future<void> cikisYap() async {
     final tercihler = await SharedPreferences.getInstance();
     await tercihler.remove(_tokenAnahtari);

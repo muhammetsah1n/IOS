@@ -8,8 +8,18 @@ class AnaButon extends StatelessWidget {
   final VoidCallback onPressed;
   // API isteği sürerken buton devre dışı kalır ve dönen bir gösterge çıkar
   final bool yukleniyor;
+  // Profil sayfalarında yazı biraz daha büyük (17 px) ve bazı butonlarda yazının solunda ikon var
+  final double yaziBoyutu;
+  final Widget? ikon;
 
-  const AnaButon({super.key, required this.yazi, required this.onPressed, this.yukleniyor = false});
+  const AnaButon({
+    super.key,
+    required this.yazi,
+    required this.onPressed,
+    this.yukleniyor = false,
+    this.yaziBoyutu = 16,
+    this.ikon,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -23,7 +33,7 @@ class AnaButon extends StatelessWidget {
           foregroundColor: Colors.white,
           disabledBackgroundColor: Renkler.bakir.withValues(alpha: 0.7),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(27)),
-          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          textStyle: TextStyle(fontSize: yaziBoyutu, fontWeight: FontWeight.w700),
         ),
         child: yukleniyor
             ? const SizedBox(
@@ -31,7 +41,9 @@ class AnaButon extends StatelessWidget {
                 height: 22,
                 child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
               )
-            : Text(yazi),
+            : ikon == null
+            ? Text(yazi)
+            : Row(mainAxisSize: MainAxisSize.min, children: [ikon!, const SizedBox(width: 8), Text(yazi)]),
       ),
     );
   }

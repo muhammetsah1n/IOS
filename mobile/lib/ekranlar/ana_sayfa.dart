@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../bilesenler/gun_karti.dart';
+import '../bilesenler/profil_fotografi.dart';
+import '../modeller/kullanici.dart';
 import '../servisler/gorev_deposu.dart';
 import '../servisler/not_deposu.dart';
 import '../servisler/oturum.dart';
@@ -76,7 +78,7 @@ class _AnaSayfaState extends State<AnaSayfa> {
 
   @override
   Widget build(BuildContext context) {
-    final ad = context.watch<Oturum>().kullanici?.ad ?? '';
+    final kullanici = context.watch<Oturum>().kullanici;
 
     return Padding(
       padding: const EdgeInsets.only(top: 24),
@@ -84,7 +86,10 @@ class _AnaSayfaState extends State<AnaSayfa> {
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: _UstSatir(ad: ad, profilAc: widget.profilAc),
+            // Çıkış yapılırken kullanıcı null olur; sayfa kapanana kadar üst satır boş kalır
+            child: kullanici == null
+                ? const SizedBox(height: 44)
+                : _UstSatir(kullanici: kullanici, profilAc: widget.profilAc),
           ),
           const SizedBox(height: 16),
           // Kartlar arasında 16 px boşluk: PageView 12, her sayfa 8 px içeriden başlar (12 + 8 = 20)
@@ -115,17 +120,15 @@ class _AnaSayfaState extends State<AnaSayfa> {
   }
 }
 
-// Profil fotoğrafı (şimdilik adın baş harfi) ve selamlama
+// Profil fotoğrafı (yüklenmediyse adın baş harfi) ve selamlama
 class _UstSatir extends StatelessWidget {
-  final String ad;
+  final Kullanici kullanici;
   final VoidCallback profilAc;
 
-  const _UstSatir({required this.ad, required this.profilAc});
+  const _UstSatir({required this.kullanici, required this.profilAc});
 
   @override
   Widget build(BuildContext context) {
-    final basHarf = ad.isEmpty ? '?' : ad.characters.first.toUpperCase();
-
     return SizedBox(
       height: 44,
       child: Row(
@@ -136,20 +139,13 @@ class _UstSatir extends StatelessWidget {
             child: InkWell(
               onTap: profilAc,
               customBorder: const CircleBorder(),
-              child: CircleAvatar(
-                radius: 22,
-                backgroundColor: Renkler.lacivert,
-                child: Text(
-                  basHarf,
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Colors.white),
-                ),
-              ),
+              child: ProfilFotografi(kullanici: kullanici, cap: 44),
             ),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              '${Tarih.selamlama(DateTime.now())}, $ad',
+              '${Tarih.selamlama(DateTime.now())}, ${kullanici.gorunenAd}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: Renkler.griMetin),
