@@ -58,6 +58,21 @@ JWT_SURE_DAKIKA=10080
 
 JWT anahtarı üretmek için: `python -c "import secrets; print(secrets.token_hex(32))"`
 
+**Şifre sıfırlama e-postası (isteğe bağlı):** "Şifremi unuttum" akışındaki 6 haneli kod e-postayla
+gönderilir. Bunun için `.env` dosyasına SMTP bilgilerini ekleyin (Gmail için hesabın
+"Uygulama şifresi" kullanılır):
+
+```
+SMTP_SUNUCU=smtp.gmail.com
+SMTP_PORT=587
+SMTP_KULLANICI=ornek@gmail.com
+SMTP_SIFRE=uygulama_sifresi
+SMTP_GONDEREN=ornek@gmail.com
+```
+
+`SMTP_SUNUCU` boş bırakılırsa e-posta gönderilmez; kod, API'nin çalıştığı konsola yazılır
+(`SMTP ayarlı değil. ... için şifre sıfırlama kodu: 123456`). Geliştirirken bu yeterlidir.
+
 `.env` dosyası `.gitignore` içindedir; şifreler depoya gönderilmez.
 
 ### 4. Migration (tabloları oluşturma)
@@ -94,12 +109,31 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 | POST | `/auth/kayit` | Kayıt olur (`ad`, `e_posta`, `sifre` en az 8 karakter); token ve kullanıcıyı döndürür |
 | POST | `/auth/giris` | Giriş yapar (`e_posta`, `sifre`); token ve kullanıcıyı döndürür |
 | GET | `/auth/ben` | Token sahibinin bilgileri (`Authorization: Bearer <token>`) |
+| POST | `/auth/sifre-sifirlama/kod` | E-postaya 6 haneli şifre sıfırlama kodu gönderir (`e_posta`) |
+| POST | `/auth/sifre-sifirlama/dogrula` | Kodu doğrular (`e_posta`, `kod`) |
+| POST | `/auth/sifre-sifirlama/yeni-sifre` | Kodla yeni şifre belirler (`e_posta`, `kod`, `yeni_sifre` en az 8 karakter) |
+| GET | `/profil` | Giriş yapan kullanıcının profili (fotoğraf adresleri dahil) |
+| PATCH | `/profil` | Kullanıcı adını (`kullanici_adi`, en az 2 karakter) ve/veya e-postayı (`e_posta`) günceller |
+| PUT | `/profil/sifre` | Şifreyi değiştirir (`eski_sifre`, `yeni_sifre` en az 8 karakter) |
+| POST | `/profil/profil-foto` | Profil fotoğrafı yükler (`multipart/form-data`, alan adı `foto`) |
+| POST | `/profil/kapak-foto` | Kapak fotoğrafı yükler (`multipart/form-data`, alan adı `foto`) |
 | GET | `/plans` | Kullanıcının planları; `?tarih=2026-11-03` ile yalnızca o gün |
 | GET | `/plans/aylik?ay=2026-11` | Seçilen ayın tüm planları (aylık takvim için) |
 | GET | `/plans/{id}` | Tek plan |
 | POST | `/plans` | Plan ekler (`tarih`, `baslangic_saati`, `bitis_saati`, `baslik`, `aciklama`, `renk`, `tamamlandi`) |
 | PUT | `/plans/{id}` | Planı günceller (tüm alanlar gönderilir; "Bitti" işareti de bununla) |
 | DELETE | `/plans/{id}` | Planı siler |
+
+**Şifre sıfırlama:** Kod 15 dakika geçerlidir ve bir kez kullanılır; veritabanında kodun kendisi
+değil bcrypt özeti tutulur. 5 yanlış denemeden sonra kod geçersiz olur, yeni kod en erken 1 dakika
+sonra istenebilir (429). Kayıtlı olmayan bir e-posta için de aynı yanıt döner; böylece hangi
+adreslerin kayıtlı olduğu öğrenilemez.
+
+**Profil:** Kullanıcı adı ve e-posta başka bir hesapta kullanılıyorsa 409 döner (kullanıcı adında
+büyük/küçük harf fark etmez). Eski şifre yanlışsa 400 döner. Fotoğraflar en fazla 5 MB olabilir;
+türü dosyanın ilk baytlarına bakılarak anlaşılır (JPEG, PNG, WebP), değilse 415 döner. Dosyalar
+`api/uploads/` klasörüne rastgele adla kaydedilir (depoya gönderilmez) ve `/uploads/...` adresinden
+okunur; yeni fotoğraf yüklenince eskisi silinir.
 
 `/plans` uç noktaları giriş yapmış kullanıcı ister; herkes yalnızca kendi planlarını görür
 (başkasının planına istek atılırsa 404 döner). Bitiş saati başlangıçtan sonra olmalı,
@@ -166,7 +200,7 @@ flutter run --dart-define=API_ADRESI=http://192.168.1.20:8000
 
 | Tablo | Durum |
 |---|---|
-| `kullanicilar` | ✅ 1. hafta |
+| `kullanicilar` | ✅ 1. hafta (7. haftada `kod_deneme` sütunu) |
 | `planlar` | ✅ 3. hafta |
 | `gorev_gruplari`, `gorevler` | ✅ 5. hafta |
 | `listeler`, `liste_ogeleri` | ✅ 6. hafta |
@@ -200,3 +234,11 @@ flutter run --dart-define=API_ADRESI=http://192.168.1.20:8000
   oluştur" (ad ve sekiz renkten biri), listelere öğe ekleme ve silme; `gunluk_notlar` tablosu,
   migration ve günlük not uç noktaları; gün kartında "Günlük not" bölümü (500 karakter sayacı,
   yazmaya ara verilince kendiliğinden kaydetme) ve Genel ekleme penceresinde "Günlük not" formu.
+- **7. hafta:** Profil uç noktaları (kullanıcı adı ve e-posta güncelleme, şifre değiştirme, profil ve
+  kapak fotoğrafı yükleme); şifre sıfırlama uç noktaları (6 haneli kod üretme, kodu e-postayla
+  gönderme, kodu doğrulama, yeni şifre belirleme) ve `kod_deneme` migration'ı; Profil ayarları
+  ekranı (kapak ve profil fotoğrafı, Kullanıcı Bilgileri, çıkış), Kullanıcı adı, E-posta ve Şifre
+  değiştir sayfaları; `image_picker` ile fotoğraf seçme, sürükleyip yakınlaştırarak kırpma
+  (profil 1:1, kapak 390:188) ve yükleme; Şifremi unuttum, Kodu gir ve Yeni şifre ekranları
+  (doğrulamalı formlar). Gün sayfasındaki selamlama ve profil fotoğrafı kullanıcı adını ve
+  yüklenen fotoğrafı gösterir.
