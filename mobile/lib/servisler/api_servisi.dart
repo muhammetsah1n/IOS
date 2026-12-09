@@ -51,6 +51,35 @@ class ApiServisi {
     ) as Map<String, dynamic>;
   }
 
+  // Yalnızca gönderilen alanları değiştiren istekler için (ör. PATCH /profil)
+  static Future<Map<String, dynamic>> patch(String yol, Map<String, dynamic> govde, {String? token}) async {
+    return await _istek(
+      () => http.patch(Uri.parse('$apiAdresi$yol'), headers: _basliklar(token), body: jsonEncode(govde)),
+    ) as Map<String, dynamic>;
+  }
+
+  // Dosya yükleme (multipart/form-data). alan: API'nin beklediği alan adı (ör. "foto")
+  static Future<Map<String, dynamic>> dosyaYukle(
+    String yol, {
+    required String alan,
+    required List<int> baytlar,
+    required String dosyaAdi,
+    String? token,
+  }) async {
+    return await _istek(() async {
+      final istek = http.MultipartRequest('POST', Uri.parse('$apiAdresi$yol'))
+        ..files.add(http.MultipartFile.fromBytes(alan, baytlar, filename: dosyaAdi));
+      if (token != null) istek.headers['Authorization'] = 'Bearer $token';
+      // MultipartRequest.send() yanıtı akış olarak verir; yanıt tek parça hâline getirilir
+      final istemci = http.Client();
+      try {
+        return await http.Response.fromStream(await istemci.send(istek));
+      } finally {
+        istemci.close();
+      }
+    }, zamanAsimi: const Duration(seconds: 30)) as Map<String, dynamic>;
+  }
+
   static Future<void> delete(String yol, {String? token}) async {
     await _istek(() => http.delete(Uri.parse('$apiAdresi$yol'), headers: _basliklar(token)));
   }
@@ -63,10 +92,10 @@ class ApiServisi {
   }
 
   // Yanıt gövdesini çözer: nesne için Map, liste için List, JSON null için null döner (204'te boş Map)
-  static Future<Object?> _istek(Future<http.Response> Function() gonder) async {
+  static Future<Object?> _istek(Future<http.Response> Function() gonder, {Duration zamanAsimi = _zamanAsimi}) async {
     final http.Response yanit;
     try {
-      yanit = await gonder().timeout(_zamanAsimi);
+      yanit = await gonder().timeout(zamanAsimi);
     } on TimeoutException {
       throw const ApiHatasi('Sunucu yanıt vermedi. Biraz sonra tekrar dene.');
     } on http.ClientException {

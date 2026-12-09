@@ -33,6 +33,8 @@ class _AnaIskeletState extends State<AnaIskelet> {
   late final ListeDeposu _listeDeposu;
   // Ay sekmesi her açılışta Gün sekmesindeki günün ayından başlasın diye sayfa bununla yeniden kurulur
   int _ayAcilisi = 0;
+  // Profil sekmesinde "Kullanıcı Bilgileri" görünümü açık mı (geri tuşu önce onu kapatır)
+  bool _profilBilgileriAcik = false;
 
   @override
   void initState() {
@@ -71,6 +73,8 @@ class _AnaIskeletState extends State<AnaIskelet> {
   void _sekmeSecildi(int sira) {
     setState(() {
       if (sira == 1 && (_seciliSekme != 1 || _eklemeAcik)) _ayAcilisi++;
+      // Profil sekmesine her gelişte Profil ayarları görünür
+      if (sira != _seciliSekme) _profilBilgileriAcik = false;
       _seciliSekme = sira;
       _eklemeAcik = false;
     });
@@ -90,7 +94,11 @@ class _AnaIskeletState extends State<AnaIskelet> {
         aciklama: 'Alışkanlıklar 8. haftada eklenecek.',
         ikon: Icons.autorenew_rounded,
       ),
-      const ProfilEkrani(),
+      ProfilEkrani(
+        bilgilerAcik: _profilBilgileriAcik,
+        bilgilerAcikDegisti: (acik) => setState(() => _profilBilgileriAcik = acik),
+        geriDon: () => _sekmeSecildi(0),
+      ),
     ];
 
     return MultiProvider(
@@ -100,13 +108,15 @@ class _AnaIskeletState extends State<AnaIskelet> {
         ChangeNotifierProvider.value(value: _notDeposu),
         ChangeNotifierProvider.value(value: _listeDeposu),
       ],
-      // Geri tuşu önce açık pencereyi kapatır, sonra Gün sekmesine döner
+      // Geri tuşu önce açık pencereyi (ya da Kullanıcı Bilgileri'ni) kapatır, sonra Gün sekmesine döner
       child: PopScope(
         canPop: _seciliSekme == 0 && !_eklemeAcik,
         onPopInvokedWithResult: (geriGidildi, _) {
           if (geriGidildi) return;
           if (_eklemeAcik) {
             setState(() => _eklemeAcik = false);
+          } else if (_seciliSekme == 3 && _profilBilgileriAcik) {
+            setState(() => _profilBilgileriAcik = false);
           } else {
             setState(() => _seciliSekme = 0);
           }
