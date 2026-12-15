@@ -33,6 +33,11 @@ class Ikonlar {
   static const yukle = '<path d="M12 16V5M7.5 9.5L12 5l4.5 4.5M5 19h14"/>';
   static const uzaklas = '<circle cx="12" cy="12" r="8"/><path d="M8.5 12h7"/>';
   static const yakinlas = '<circle cx="12" cy="12" r="8"/><path d="M8.5 12h7M12 8.5v7"/>';
+  // Yönetim Paneli satırı (onay işaretli kalkan)
+  static const kalkan =
+      '<path d="M12 3.5l7 2.8v5.4c0 4.2-2.9 7.4-7 8.8-4.1-1.4-7-4.6-7-8.8V6.3z"/><path d="M9 12l2.2 2.2L15.2 10"/>';
+  static const ara = '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/>';
+  static const cop = '<path d="M4.5 7h15M9.5 7V5h5v2M6.5 7l.8 12h9.4l.8-12M10 11v5M14 11v5"/>';
 }
 
 class CizgiIkon extends StatelessWidget {

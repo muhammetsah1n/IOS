@@ -36,8 +36,8 @@ def _foto_uzantisi(veri: bytes) -> str | None:
     return None
 
 
-def _eski_fotoyu_sil(adres: str | None) -> None:
-    # adres "/uploads/profil/abc.png" biçimindedir
+def fotoyu_sil(adres: str | None) -> None:
+    # adres "/uploads/profil/abc.png" biçimindedir (yönetici bir hesabı silince de kullanılır)
     if not adres:
         return
     dosya = YUKLEME_KLASORU / adres.removeprefix("/uploads/")
@@ -130,7 +130,7 @@ def profil_fotosu_yukle(
     eski = kullanici.profil_foto
     kullanici.profil_foto = adres
     db.commit()
-    _eski_fotoyu_sil(eski)
+    fotoyu_sil(eski)
     db.refresh(kullanici)
     return kullanici
 
@@ -145,6 +145,6 @@ def kapak_fotosu_yukle(
     eski = kullanici.kapak_foto
     kullanici.kapak_foto = adres
     db.commit()
-    _eski_fotoyu_sil(eski)
+    fotoyu_sil(eski)
     db.refresh(kullanici)
     return kullanici
