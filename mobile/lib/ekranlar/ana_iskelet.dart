@@ -4,12 +4,13 @@ import 'package:provider/provider.dart';
 import '../bilesenler/alt_menu.dart';
 import '../bilesenler/desenli_arka_plan.dart';
 import '../bilesenler/genel_ekleme.dart';
-import '../bilesenler/yakinda_sayfasi.dart';
+import '../servisler/aliskanlik_deposu.dart';
 import '../servisler/gorev_deposu.dart';
 import '../servisler/liste_deposu.dart';
 import '../servisler/not_deposu.dart';
 import '../servisler/oturum.dart';
 import '../servisler/plan_deposu.dart';
+import 'aliskanliklar_sayfasi.dart';
 import 'ana_sayfa.dart';
 import 'ay_sayfasi.dart';
 import 'profil_ekrani.dart';
@@ -31,6 +32,7 @@ class _AnaIskeletState extends State<AnaIskelet> {
   late final GorevDeposu _gorevDeposu;
   late final NotDeposu _notDeposu;
   late final ListeDeposu _listeDeposu;
+  late final AliskanlikDeposu _aliskanlikDeposu;
   // Ay sekmesi her açılışta Gün sekmesindeki günün ayından başlasın diye sayfa bununla yeniden kurulur
   int _ayAcilisi = 0;
   // Profil sekmesinde "Kullanıcı Bilgileri" görünümü açık mı (geri tuşu önce onu kapatır)
@@ -44,6 +46,7 @@ class _AnaIskeletState extends State<AnaIskelet> {
     _gorevDeposu = GorevDeposu(token: oturum.token!, oturumDustu: oturum.cikisYap);
     _notDeposu = NotDeposu(token: oturum.token!, oturumDustu: oturum.cikisYap);
     _listeDeposu = ListeDeposu(token: oturum.token!, oturumDustu: oturum.cikisYap);
+    _aliskanlikDeposu = AliskanlikDeposu(token: oturum.token!, oturumDustu: oturum.cikisYap);
   }
 
   @override
@@ -52,10 +55,11 @@ class _AnaIskeletState extends State<AnaIskelet> {
     _gorevDeposu.dispose();
     _notDeposu.dispose();
     _listeDeposu.dispose();
+    _aliskanlikDeposu.dispose();
     super.dispose();
   }
 
-  // Plan, yapılacak ya da not eklenince pencere kapanır ve Gün sekmesi eklendiği günden açılır
+  // Plan, yapılacak, alışkanlık ya da not eklenince pencere kapanır ve Gün sekmesi eklendiği günden açılır
   void _eklendi(DateTime gun) {
     _planDeposu.gunuGoster(gun);
     setState(() {
@@ -89,11 +93,7 @@ class _AnaIskeletState extends State<AnaIskelet> {
     final sayfalar = [
       AnaSayfa(profilAc: () => _sekmeSecildi(3)),
       AySayfasi(key: ValueKey('ay-$_ayAcilisi'), gunAc: _gunAc),
-      const YakindaSayfasi(
-        baslik: 'Alışkanlıklar',
-        aciklama: 'Alışkanlıklar 8. haftada eklenecek.',
-        ikon: Icons.autorenew_rounded,
-      ),
+      const AliskanliklarSayfasi(),
       ProfilEkrani(
         bilgilerAcik: _profilBilgileriAcik,
         bilgilerAcikDegisti: (acik) => setState(() => _profilBilgileriAcik = acik),
@@ -107,6 +107,7 @@ class _AnaIskeletState extends State<AnaIskelet> {
         ChangeNotifierProvider.value(value: _gorevDeposu),
         ChangeNotifierProvider.value(value: _notDeposu),
         ChangeNotifierProvider.value(value: _listeDeposu),
+        ChangeNotifierProvider.value(value: _aliskanlikDeposu),
       ],
       // Geri tuşu önce açık pencereyi (ya da Kullanıcı Bilgileri'ni) kapatır, sonra Gün sekmesine döner
       child: PopScope(

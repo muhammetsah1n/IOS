@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../servisler/aliskanlik_deposu.dart';
 import '../servisler/gorev_deposu.dart';
 import '../servisler/not_deposu.dart';
 import '../servisler/plan_deposu.dart';
@@ -8,6 +9,7 @@ import '../tema/renkler.dart';
 import '../tema/tema.dart';
 import '../yardimcilar/tarih.dart';
 import 'gun_plani.dart';
+import 'gunun_aliskanliklari.dart';
 import 'gunluk_not.dart';
 import 'yapilacaklar.dart';
 
@@ -34,7 +36,8 @@ class _GunKartiState extends State<GunKarti> {
   @override
   void initState() {
     super.initState();
-    // Sayfa ekrana gelince o günün planları, yapılacakları ve notu istenir (çizim bittikten sonra)
+    // Sayfa ekrana gelince o günün planları, yapılacakları, alışkanlık miktarları ve notu istenir
+    // (çizim bittikten sonra)
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _yukle();
     });
@@ -44,6 +47,9 @@ class _GunKartiState extends State<GunKarti> {
     context.read<PlanDeposu>().yukle(widget.gun);
     context.read<GorevDeposu>().yukle(widget.gun);
     context.read<NotDeposu>().yukle(widget.gun);
+    final aliskanliklar = context.read<AliskanlikDeposu>();
+    aliskanliklar.yukle();
+    aliskanliklar.gunleriYukle(widget.gun, widget.gun);
   }
 
   @override
@@ -65,11 +71,13 @@ class _GunKartiState extends State<GunKarti> {
       clipBehavior: Clip.antiAlias,
       child: RefreshIndicator(
         color: Renkler.lacivert,
-        // Aşağı çekince planlar, yapılacaklar ve not yeniden yüklenir
+        // Aşağı çekince planlar, yapılacaklar, alışkanlıklar ve not yeniden yüklenir
         onRefresh: () => Future.wait([
           context.read<PlanDeposu>().yukle(widget.gun, yenile: true),
           context.read<GorevDeposu>().yukle(widget.gun, yenile: true),
           context.read<NotDeposu>().yukle(widget.gun, yenile: true),
+          context.read<AliskanlikDeposu>().yukle(yenile: true),
+          context.read<AliskanlikDeposu>().gunleriYukle(widget.gun, widget.gun, yenile: true),
         ]),
         child: SonenKaydirma(
           // Alttaki boşluk yanlardaki kadar (22 px)
@@ -81,7 +89,7 @@ class _GunKartiState extends State<GunKarti> {
             const SizedBox(height: 16),
             Yapilacaklar(gun: widget.gun),
             const SizedBox(height: 16),
-            const _Aliskanliklar(),
+            GununAliskanliklari(gun: widget.gun),
             const SizedBox(height: 16),
             GunlukNot(gun: widget.gun),
           ],
@@ -162,53 +170,6 @@ class _SonenKaydirmaState extends State<SonenKaydirma> {
           ),
         ),
       ),
-    );
-  }
-}
-
-// "Alışkanlıklar" bölümü her gün görünür; bu bölümde kalem (düzenleme) yoktur,
-// alışkanlıklar Alışkanlıklar sayfasında düzenlenir. Alışkanlık verisi 8. haftada eklenecek.
-class _Aliskanliklar extends StatelessWidget {
-  const _Aliskanliklar();
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(
-          height: 36,
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              'Alışkanlıklar',
-              style: Tema.baslik(boyut: 18, kalinlik: FontWeight.w600).copyWith(color: Renkler.koyuMetin),
-            ),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-          decoration: BoxDecoration(
-            color: Renkler.arkaPlan,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: Renkler.kenarlik),
-            boxShadow: const [BoxShadow(color: Color(0x0D0E1424), blurRadius: 30, offset: Offset(0, 10))],
-          ),
-          child: const Row(
-            children: [
-              Icon(Icons.autorenew_rounded, size: 22, color: Renkler.griMetin),
-              SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  'Alışkanlık takibi 8. haftada eklenecek.',
-                  style: TextStyle(fontSize: 14, color: Renkler.griMetin),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }

@@ -12,6 +12,7 @@ import 'package:quick_tick/bilesenler/liste_karti.dart';
 import 'package:quick_tick/bilesenler/gun_karti.dart';
 import 'package:quick_tick/ekranlar/ana_iskelet.dart';
 import 'package:quick_tick/ekranlar/ana_sayfa.dart';
+import 'package:quick_tick/servisler/aliskanlik_deposu.dart';
 import 'package:quick_tick/servisler/gorev_deposu.dart';
 import 'package:quick_tick/servisler/not_deposu.dart';
 import 'package:quick_tick/servisler/oturum.dart';
@@ -72,6 +73,66 @@ class SahteSunucu {
     };
     listeler.add(liste);
     return liste;
+  }
+
+  // 8. hafta: alışkanlıklar ve günlük miktarları (anahtar "id|2026-11-11")
+  final List<Map<String, dynamic>> aliskanliklar = [];
+  final Map<String, int> miktarlar = {};
+
+  Map<String, dynamic> aliskanlikEkle(String emoji, String ad, int hedef, {String birim = ''}) {
+    final a = {
+      'id': ++_sonId,
+      'emoji': emoji,
+      'ad': ad,
+      'hedef': hedef,
+      'birim': birim,
+      'olusturma_tarihi': '2026-11-01',
+    };
+    aliskanliklar.add(a);
+    return a;
+  }
+
+  http.Response? _hafta8Istegi(http.Request istek) {
+    final yol = istek.url.path;
+    final govde = istek.body.isEmpty ? <String, dynamic>{} : jsonDecode(istek.body) as Map<String, dynamic>;
+    if (yol == '/aliskanliklar' && istek.method == 'GET') return _json(aliskanliklar);
+    if (yol == '/aliskanliklar' && istek.method == 'POST') {
+      sonGovde = govde;
+      return _json(aliskanlikEkle(govde['emoji'], govde['ad'], govde['hedef'], birim: govde['birim'] ?? ''), 201);
+    }
+    if (yol.startsWith('/aliskanliklar/')) {
+      final id = int.parse(yol.split('/').last);
+      final i = aliskanliklar.indexWhere((a) => a['id'] == id);
+      if (istek.method == 'PUT') {
+        sonGovde = govde;
+        aliskanliklar[i] = {...aliskanliklar[i], ...govde};
+        return _json(aliskanliklar[i]);
+      }
+      aliskanliklar.removeAt(i);
+      miktarlar.removeWhere((k, _) => k.startsWith('$id|'));
+      return http.Response('', 204);
+    }
+    if (yol == '/aliskanlik-kayitlari') {
+      final bas = istek.url.queryParameters['baslangic']!;
+      final bit = istek.url.queryParameters['bitis']!;
+      return _json([
+        for (final e in miktarlar.entries)
+          if (e.key.split('|')[1].compareTo(bas) >= 0 && e.key.split('|')[1].compareTo(bit) <= 0)
+            {'aliskanlik_id': int.parse(e.key.split('|')[0]), 'tarih': e.key.split('|')[1], 'miktar': e.value},
+      ]);
+    }
+    if (yol.startsWith('/aliskanlik-kayitlari/')) {
+      final parca = yol.split('/');
+      final miktar = govde['miktar'] as int;
+      final anahtar = '${parca[2]}|${parca[3]}';
+      if (miktar == 0) {
+        miktarlar.remove(anahtar);
+      } else {
+        miktarlar[anahtar] = miktar;
+      }
+      return _json({'aliskanlik_id': int.parse(parca[2]), 'tarih': parca[3], 'miktar': miktar});
+    }
+    return null;
   }
 
   // 6. hafta: aylık planlar, günlük notlar, listeler ve liste öğeleri
@@ -190,7 +251,7 @@ class SahteSunucu {
   MockClient get istemci => MockClient((istek) async {
         istekler.add('${istek.method} ${istek.url.path}');
         final yol = istek.url.path;
-        final gorevYaniti = _gorevIstegi(istek) ?? _hafta6Istegi(istek);
+        final gorevYaniti = _gorevIstegi(istek) ?? _hafta6Istegi(istek) ?? _hafta8Istegi(istek);
         if (gorevYaniti != null) return gorevYaniti;
         if (yol == '/auth/giris') {
           return _json({
@@ -257,6 +318,7 @@ void main() {
             ChangeNotifierProvider.value(value: depo),
             ChangeNotifierProvider(create: (_) => GorevDeposu(token: 't', oturumDustu: () {})),
             ChangeNotifierProvider(create: (_) => NotDeposu(token: 't', oturumDustu: () {})),
+            ChangeNotifierProvider(create: (_) => AliskanlikDeposu(token: 't', oturumDustu: () {})),
           ],
           child: MaterialApp(home: Scaffold(body: AnaSayfa(profilAc: () {}))),
         ),
@@ -361,11 +423,6 @@ void main() {
       );
 
       expect(find.text('Ne eklemek istersin?'), findsOneWidget);
-      // Henüz hazır olmayan tür: hangi hafta geleceği söylenir
-      await tester.tap(find.text('Alışkanlık'));
-      await tester.pump();
-      expect(find.text('Bu özellik 8. haftada eklenecek.'), findsOneWidget);
-
       await tester.tap(find.text('Gün planı'));
       await tester.pumpAndSettle();
       expect(find.text('9 – 15 Kasım'), findsOneWidget);
@@ -493,6 +550,7 @@ void main() {
           ChangeNotifierProvider(create: (_) => PlanDeposu(token: 't', oturumDustu: () {})),
           ChangeNotifierProvider.value(value: gorevler),
           ChangeNotifierProvider(create: (_) => NotDeposu(token: 't', oturumDustu: () {})),
+          ChangeNotifierProvider(create: (_) => AliskanlikDeposu(token: 't', oturumDustu: () {})),
         ],
         child: MaterialApp(home: Scaffold(body: GunKarti(gun: gun))),
       ),
@@ -637,6 +695,7 @@ void main() {
           ChangeNotifierProvider(create: (_) => PlanDeposu(token: 't', oturumDustu: () {})),
           ChangeNotifierProvider(create: (_) => GorevDeposu(token: 't', oturumDustu: () {})),
           ChangeNotifierProvider(create: (_) => NotDeposu(token: 't', oturumDustu: () {})),
+          ChangeNotifierProvider(create: (_) => AliskanlikDeposu(token: 't', oturumDustu: () {})),
         ],
         child: MaterialApp(home: Scaffold(body: GenelEkleme(baslangicGunu: gun, eklendi: eklendi))),
       ),
