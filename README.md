@@ -169,10 +169,35 @@ Listeler aya bağlıdır (`ay` = `2026-11`); aynı ayda aynı adla iki liste aç
 `renk` tasarımdaki sekiz renkten biri olmalıdır: `#1B2A4A`, `#B8673A`, `#3E8E6B`, `#D9667F`,
 `#4A7BD0`, `#D9A12B`, `#8B5CC9`, `#2AA7A7`. Her kullanıcının her güne en fazla bir notu olur.
 
+| Yöntem | Adres | Açıklama |
+|---|---|---|
+| GET | `/aliskanliklar` | Kullanıcının alışkanlıkları |
+| GET | `/aliskanliklar/{id}` | Tek alışkanlık |
+| POST | `/aliskanliklar` | Alışkanlık ekler (`emoji`, `ad` en fazla 40 karakter, `hedef` en az 1, `birim` isteğe bağlı) |
+| PUT | `/aliskanliklar/{id}` | Alışkanlığı günceller (tüm alanlar gönderilir) |
+| DELETE | `/aliskanliklar/{id}` | Alışkanlığı bütün günlük miktarlarıyla birlikte siler |
+| GET | `/aliskanlik-kayitlari?baslangic=2026-12-14&bitis=2026-12-20` | Aralıktaki günlük miktarlar (en fazla 62 gün) |
+| PUT | `/aliskanlik-kayitlari/{aliskanlik_id}/{tarih}` | O günün miktarını yazar (`miktar`); 0 yazılınca kayıt silinir |
+
+Her alışkanlığın her güne en fazla bir miktar kaydı olur; kaydı olmayan günün miktarı 0 sayılır.
+
+**Yönetim (yalnızca `admin` rolü):** Yönetici olmayan kullanıcı bu uç noktalardan 403 alır. Rol
+token'dan değil her istekte veritabanından okunur; rolü düşürülen kullanıcı hemen yetkisini kaybeder.
+
+| Yöntem | Adres | Açıklama |
+|---|---|---|
+| GET | `/yonetim/kullanicilar` | Bütün kullanıcılar; `?ara=` ile ad, kullanıcı adı ya da e-postada arar |
+| PATCH | `/yonetim/kullanicilar/{id}/rol` | Rolü değiştirir (`rol`: `admin` ya da `kullanici`) |
+| DELETE | `/yonetim/kullanicilar/{id}` | Hesabı bütün verileri ve fotoğraflarıyla birlikte siler |
+
+Yönetici kendi rolünü değiştiremez ve kendi hesabını buradan silemez (400); böylece en az bir
+yönetici her zaman kalır.
+
 Swagger'da korumalı uç noktaları denemek için girişte dönen `access_token` değerini
 sağ üstteki **Authorize** butonuna yapıştırın.
 
-**Roller:** Kayıt olan herkes `kullanici` rolüyle başlar. Bir hesabı yönetici yapmak için:
+**Roller:** Kayıt olan herkes `kullanici` rolüyle başlar. İlk yöneticiyi atamak için (sonrakiler
+uygulamadaki Yönetim Paneli'nden atanabilir):
 
 ```bash
 psql -U postgres -d quicktick -c "UPDATE kullanicilar SET rol = 'admin' WHERE e_posta = 'ornek@eposta.com';"
@@ -205,7 +230,7 @@ flutter run --dart-define=API_ADRESI=http://192.168.1.20:8000
 | `gorev_gruplari`, `gorevler` | ✅ 5. hafta |
 | `listeler`, `liste_ogeleri` | ✅ 6. hafta |
 | `gunluk_notlar` | ✅ 6. hafta |
-| `aliskanliklar`, `aliskanlik_kayitlari` | 8. hafta |
+| `aliskanliklar`, `aliskanlik_kayitlari` | ✅ 8. hafta |
 
 ## Haftalık ilerleme
 
@@ -242,3 +267,9 @@ flutter run --dart-define=API_ADRESI=http://192.168.1.20:8000
   (profil 1:1, kapak 390:188) ve yükleme; Şifremi unuttum, Kodu gir ve Yeni şifre ekranları
   (doğrulamalı formlar). Gün sayfasındaki selamlama ve profil fotoğrafı kullanıcı adını ve
   yüklenen fotoğrafı gösterir.
+- **8. hafta:** `aliskanliklar` ve `aliskanlik_kayitlari` tabloları ve migration (emoji, hedef,
+  birim, günlük miktar); alışkanlık CRUD ve günlük miktar uç noktaları; yalnızca yöneticiye açık
+  kullanıcı listeleme, rol değiştirme ve silme uç noktaları (rol kontrolü). Alışkanlıklar ekranı
+  (bugünün miktarı için + / − ve sayı yazma, haftalık görünüm, düzenleme modunda emoji / ad / hedef /
+  birim değiştirme, ekleme ve silme); Gün sayfasında Alışkanlıklar bölümü; Genel ekleme penceresinde
+  "Alışkanlık" formu; yalnızca yöneticinin gördüğü Yönetim Paneli (arama, rol değiştirme, silme).
