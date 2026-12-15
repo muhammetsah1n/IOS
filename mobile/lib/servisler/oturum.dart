@@ -56,6 +56,19 @@ class Oturum extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Kullanıcının bilgilerini (ör. rolünü) API'den yeniden okur.
+  // Yönetim ekranında 403 alınınca çağrılır: rolü düşürülen kullanıcıda Yönetim Paneli satırı kaybolur.
+  Future<void> bilgileriYenile() async {
+    final token = _token;
+    if (token == null) return;
+    try {
+      _kullanici = Kullanici.fromJson(await ApiServisi.get('/auth/ben', token: token));
+      notifyListeners();
+    } on ApiHatasi catch (hata) {
+      if (hata.durumKodu == 401) await cikisYap();
+    }
+  }
+
   Future<void> cikisYap() async {
     final tercihler = await SharedPreferences.getInstance();
     await tercihler.remove(_tokenAnahtari);

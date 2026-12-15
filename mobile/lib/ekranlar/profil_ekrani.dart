@@ -10,9 +10,11 @@ import '../tema/renkler.dart';
 import 'bilgi_guncelleme_ekranlari.dart';
 import 'foto_yukleme_ekrani.dart';
 import 'sifre_degistir_ekrani.dart';
+import 'yonetim_ekrani.dart';
 
 // Profil sekmesi. İki görünümü var:
-// - Profil ayarları: Kullanıcı Bilgileri, Tema / Çıkartmalarım / Yıllık Takvimim, Çıkış yap
+// - Profil ayarları: Kullanıcı Bilgileri, (yalnızca yöneticide) Yönetim Paneli,
+//   Tema / Çıkartmalarım / Yıllık Takvimim, Çıkış yap
 // - Kullanıcı Bilgileri: Kullanıcı adı, E-posta, Şifre değiştir
 // İkisinde de üstte kapak ve profil fotoğrafı vardır, alt menü görünür kalır.
 // Satırlardan açılan düzenleme sayfaları alt menünün üstüne tam ekran açılır.
@@ -58,7 +60,12 @@ class ProfilEkrani extends StatelessWidget {
               duration: const Duration(milliseconds: 200),
               child: bilgilerAcik
                   ? _KullaniciBilgileri(key: const ValueKey('bilgiler'), kullanici: kullanici, ac: _ac)
-                  : _ProfilAyarlari(key: const ValueKey('ayarlar'), bilgileriAc: () => bilgilerAcikDegisti(true)),
+                  : _ProfilAyarlari(
+                      key: const ValueKey('ayarlar'),
+                      yonetici: kullanici.yoneticiMi,
+                      bilgileriAc: () => bilgilerAcikDegisti(true),
+                      yonetimiAc: () => _ac(context, const YonetimEkrani()),
+                    ),
             ),
           ),
         ],
@@ -68,9 +75,17 @@ class ProfilEkrani extends StatelessWidget {
 }
 
 class _ProfilAyarlari extends StatelessWidget {
+  // Yönetim Paneli satırı yalnızca yöneticiye gösterilir (API de rolü ayrıca kontrol eder)
+  final bool yonetici;
   final VoidCallback bilgileriAc;
+  final VoidCallback yonetimiAc;
 
-  const _ProfilAyarlari({super.key, required this.bilgileriAc});
+  const _ProfilAyarlari({
+    super.key,
+    required this.yonetici,
+    required this.bilgileriAc,
+    required this.yonetimiAc,
+  });
 
   void _yakinda(BuildContext context) {
     // Tasarımda var ama ekranları henüz tasarlanmadı
@@ -84,7 +99,10 @@ class _ProfilAyarlari extends StatelessWidget {
     return Column(
       children: [
         AyarKarti(
-          satirlar: [AyarSatiri(ikon: Ikonlar.kisi, yazi: 'Kullanıcı Bilgileri', onTap: bilgileriAc)],
+          satirlar: [
+            AyarSatiri(ikon: Ikonlar.kisi, yazi: 'Kullanıcı Bilgileri', onTap: bilgileriAc),
+            if (yonetici) AyarSatiri(ikon: Ikonlar.kalkan, yazi: 'Yönetim Paneli', onTap: yonetimiAc),
+          ],
         ),
         const SizedBox(height: 16),
         AyarKarti(
