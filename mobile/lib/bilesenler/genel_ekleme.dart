@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../modeller/aliskanlik.dart';
 import '../modeller/gorev.dart';
 import '../modeller/plan.dart';
+import '../servisler/aliskanlik_deposu.dart';
 import '../servisler/api_servisi.dart';
 import '../servisler/gorev_deposu.dart';
 import '../servisler/not_deposu.dart';
@@ -11,11 +13,11 @@ import '../servisler/plan_deposu.dart';
 import '../tema/renkler.dart';
 import '../tema/tema.dart';
 import '../yardimcilar/tarih.dart';
+import 'emoji_alani.dart';
 import 'gunluk_not.dart' show GunlukNot, NotSayaci;
 
 // Alt menüdeki + ile açılan "Genel ekleme" penceresi.
 // Önce ne ekleneceği seçilir, sonra o türün formu doldurulur.
-// Gün planı, Yapılacak, Haftalık yapılacak ve Günlük not çalışıyor; Alışkanlık 8. haftada açılacak.
 class GenelEkleme extends StatefulWidget {
   // Formun başlangıçta seçili günü (ekranda görünen gün)
   final DateTime baslangicGunu;
@@ -29,7 +31,7 @@ class GenelEkleme extends StatefulWidget {
 }
 
 class _GenelEklemeState extends State<GenelEkleme> {
-  // null: tür seçme adımı; 'plan', 'yapilacak', 'haftalik' ya da 'not': o türün formu
+  // null: tür seçme adımı; 'plan', 'yapilacak', 'haftalik', 'aliskanlik' ya da 'not': o türün formu
   String? _secilenTur;
 
   Widget _adim() {
@@ -38,6 +40,8 @@ class _GenelEklemeState extends State<GenelEkleme> {
     switch (_secilenTur) {
       case 'plan':
         return _PlanFormu(baslangicGunu: widget.baslangicGunu, geri: geri, eklendi: widget.eklendi);
+      case 'aliskanlik':
+        return _AliskanlikFormu(gun: widget.baslangicGunu, geri: geri, eklendi: widget.eklendi);
       case 'not':
         return _NotFormu(baslangicGunu: widget.baslangicGunu, geri: geri, eklendi: widget.eklendi);
       case 'yapilacak':
@@ -85,12 +89,6 @@ class _TurSecimi extends StatelessWidget {
       turSecildi(tur);
     }
 
-    void yakinda(String hafta) {
-      mesajlar
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text('Bu özellik $hafta eklenecek.')));
-    }
-
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
       children: [
@@ -127,8 +125,7 @@ class _TurSecimi extends StatelessWidget {
           zemin: const Color(0xFFE4EFD5),
           baslik: 'Alışkanlık',
           aciklama: 'Her gün takip edeceğin yeni bir alışkanlık',
-          yakindaHaftasi: '8. haftada',
-          onTap: () => yakinda('8. haftada'),
+          onTap: () => sec('aliskanlik'),
         ),
         _TurKarti(
           ikon: Icons.sticky_note_2_outlined,
@@ -147,8 +144,6 @@ class _TurKarti extends StatelessWidget {
   final Color zemin;
   final String baslik;
   final String aciklama;
-  // Doluysa tür henüz hazır değil: soluk görünür ve dokununca hangi hafta geleceği söylenir
-  final String? yakindaHaftasi;
   final VoidCallback onTap;
 
   const _TurKarti({
@@ -157,56 +152,50 @@ class _TurKarti extends StatelessWidget {
     required this.baslik,
     required this.aciklama,
     required this.onTap,
-    this.yakindaHaftasi,
   });
 
   @override
   Widget build(BuildContext context) {
-    final hazir = yakindaHaftasi == null;
-
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
-      child: Opacity(
-        opacity: hazir ? 1 : 0.5,
-        child: Material(
-          color: Renkler.arkaPlan,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-            side: const BorderSide(color: Renkler.kenarlik),
-          ),
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(18),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(8, 8, 14, 8),
-              child: Row(
-                children: [
-                  Container(
-                    width: 52,
-                    height: 52,
-                    decoration: BoxDecoration(color: zemin, borderRadius: BorderRadius.circular(14)),
-                    child: Icon(ikon, size: 24, color: Renkler.lacivert),
+      child: Material(
+        color: Renkler.arkaPlan,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: Renkler.kenarlik),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(18),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 14, 8),
+            child: Row(
+              children: [
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(color: zemin, borderRadius: BorderRadius.circular(14)),
+                  child: Icon(ikon, size: 24, color: Renkler.lacivert),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        baslik,
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Renkler.koyuMetin),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        aciklama,
+                        style: const TextStyle(fontSize: 12.5, height: 1.3, color: Renkler.griMetin),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          baslik,
-                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Renkler.koyuMetin),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          hazir ? aciklama : '$aciklama · $yakindaHaftasi',
-                          style: const TextStyle(fontSize: 12.5, height: 1.3, color: Renkler.griMetin),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Icon(Icons.chevron_right_rounded, size: 22, color: Renkler.griMetin),
-                ],
-              ),
+                ),
+                const Icon(Icons.chevron_right_rounded, size: 22, color: Renkler.griMetin),
+              ],
             ),
           ),
         ),
@@ -520,6 +509,152 @@ class _YapilacakFormuState extends State<_YapilacakFormu> {
   }
 }
 
+// 2. adım: "Alışkanlık" formu (emoji, ad, günlük hedef, birim). Alışkanlık her gün takip edildiği için
+// gün seçici yoktur; eklenince pencere kapanır ve Gün sekmesine dönülür.
+class _AliskanlikFormu extends StatefulWidget {
+  // Pencere açılmadan önce Gün sekmesinde görünen gün (eklenince oraya dönülür)
+  final DateTime gun;
+  final VoidCallback geri;
+  final ValueChanged<DateTime> eklendi;
+
+  const _AliskanlikFormu({required this.gun, required this.geri, required this.eklendi});
+
+  @override
+  State<_AliskanlikFormu> createState() => _AliskanlikFormuState();
+}
+
+class _AliskanlikFormuState extends State<_AliskanlikFormu> {
+  final _emoji = TextEditingController(text: '⭐');
+  final _ad = TextEditingController();
+  final _hedef = TextEditingController(text: '10');
+  final _birim = TextEditingController();
+  bool _gonderiliyor = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // "Ekle" butonu ad yazılınca ve hedef en az 1 olunca etkinleşir
+    for (final d in [_emoji, _ad, _hedef]) {
+      d.addListener(() => setState(() {}));
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final d in [_emoji, _ad, _hedef, _birim]) {
+      d.dispose();
+    }
+    super.dispose();
+  }
+
+  int? get _hedefSayisi => int.tryParse(_hedef.text.trim());
+
+  bool get _gecerli => _ad.text.trim().isNotEmpty && (_hedefSayisi ?? 0) >= 1;
+
+  Future<void> _ekle() async {
+    final depo = context.read<AliskanlikDeposu>();
+    final mesajlar = ScaffoldMessenger.of(context);
+    final emoji = _emoji.text.trim();
+    setState(() => _gonderiliyor = true);
+    try {
+      await depo.aliskanlikEkle(
+        Aliskanlik(
+          id: 0,
+          // Emoji silinip boş bırakılırsa yıldız kullanılır
+          emoji: emoji.isEmpty ? '⭐' : emoji,
+          ad: _ad.text.trim(),
+          hedef: _hedefSayisi!,
+          birim: _birim.text.trim(),
+        ),
+      );
+      widget.eklendi(widget.gun);
+    } on ApiHatasi catch (hata) {
+      mesajlar.showSnackBar(SnackBar(content: Text(hata.mesaj)));
+      if (mounted) setState(() => _gonderiliyor = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
+            children: [
+              _FormBasligi(baslik: 'Alışkanlık', geri: widget.geri),
+              const SizedBox(height: 18),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  EmojiAlani(denetleyici: _emoji, boyut: 60, yaziBoyutu: 34),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const _Etiket('Alışkanlık adı'),
+                        const SizedBox(height: 6),
+                        _Alan(
+                          denetleyici: _ad,
+                          ipucu: 'Örn. Su içtim',
+                          kalinlik: FontWeight.w700,
+                          enFazla: 40,
+                          yukseklik: 44,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 96,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const _Etiket('Hedef'),
+                        const SizedBox(height: 6),
+                        _Alan(
+                          denetleyici: _hedef,
+                          ipucu: '',
+                          kalinlik: FontWeight.w600,
+                          enFazla: 5,
+                          yukseklik: 44,
+                          sayi: true,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const _Etiket('Birim'),
+                        const SizedBox(height: 6),
+                        _Alan(denetleyici: _birim, ipucu: 'sayfa, bardak, dk...', enFazla: 20, yukseklik: 44),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              if (_hedef.text.isNotEmpty && (_hedefSayisi ?? 0) < 1) ...[
+                const SizedBox(height: 6),
+                const Text('Hedef en az 1 olmalı.', style: TextStyle(fontSize: 12, color: Renkler.hata)),
+              ],
+            ],
+          ),
+        ),
+        _GonderAlani(gecerli: _gecerli, yukleniyor: _gonderiliyor, onPressed: _ekle),
+      ],
+    );
+  }
+}
+
 // 2. adım: "Günlük not" formu (gün, not). Seçilen günün notu varsa alanda hazır gelir ve değiştirilir;
 // alan boşaltılıp kaydedilirse not silinir.
 class _NotFormu extends StatefulWidget {
@@ -808,8 +943,10 @@ class _Alan extends StatelessWidget {
   final String ipucu;
   final FontWeight kalinlik;
   final int enFazla;
-  // Tasarımda alanlar 48 px, yeni grup adı 44 px
+  // Tasarımda alanlar 48 px, yeni grup adı ve alışkanlık alanları 44 px
   final double yukseklik;
+  // Alışkanlığın hedefi gibi sayı alanları: ortalı yazılır, yalnızca rakam girilir
+  final bool sayi;
 
   const _Alan({
     required this.denetleyici,
@@ -817,6 +954,7 @@ class _Alan extends StatelessWidget {
     required this.enFazla,
     this.kalinlik = FontWeight.w400,
     this.yukseklik = 48,
+    this.sayi = false,
   });
 
   @override
@@ -827,7 +965,12 @@ class _Alan extends StatelessWidget {
     );
     return TextField(
       controller: denetleyici,
-      inputFormatters: [LengthLimitingTextInputFormatter(enFazla)],
+      inputFormatters: [
+        if (sayi) FilteringTextInputFormatter.digitsOnly,
+        LengthLimitingTextInputFormatter(enFazla),
+      ],
+      keyboardType: sayi ? TextInputType.number : null,
+      textAlign: sayi ? TextAlign.center : TextAlign.start,
       textInputAction: TextInputAction.next,
       style: TextStyle(fontSize: 15, fontWeight: kalinlik, color: Renkler.koyuMetin),
       decoration: InputDecoration(

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../bilesenler/gun_karti.dart';
 import '../bilesenler/profil_fotografi.dart';
 import '../modeller/kullanici.dart';
+import '../servisler/aliskanlik_deposu.dart';
 import '../servisler/gorev_deposu.dart';
 import '../servisler/not_deposu.dart';
 import '../servisler/oturum.dart';
@@ -55,13 +56,15 @@ class _AnaSayfaState extends State<AnaSayfa> {
   void _sayfaDegisti(int sayfa) {
     final gun = GunKarti.sayfaninGunu(_depo.bugun, sayfa);
     _depo.seciliGun = gun;
-    // Komşu günler önceden yüklenir; kaydırınca planlar ve yapılacaklar beklemeden görünür
+    // Komşu günler önceden yüklenir; kaydırınca planlar, yapılacaklar ve alışkanlıklar beklemeden görünür
     final gorevler = context.read<GorevDeposu>();
     final notlar = context.read<NotDeposu>();
+    final aliskanliklar = context.read<AliskanlikDeposu>();
     for (final komsu in [Tarih.gunEkle(gun, -1), Tarih.gunEkle(gun, 1)]) {
       _depo.yukle(komsu);
       gorevler.yukle(komsu);
       notlar.yukle(komsu);
+      aliskanliklar.gunleriYukle(komsu, komsu);
     }
   }
 
