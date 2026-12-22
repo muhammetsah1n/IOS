@@ -190,18 +190,29 @@ class _GunBasligi extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text('${gun.day}', style: Tema.baslik(boyut: 40).copyWith(height: 0.85, letterSpacing: -1.6)),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 2),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  Tarih.gunAdi(gun),
-                  style: Tema.baslik(boyut: 17).copyWith(height: 1.1, color: Renkler.koyuMetin),
-                ),
-                const SizedBox(height: 2),
-                Text(Tarih.ayYil(gun), style: const TextStyle(fontSize: 13, color: Renkler.griMetin)),
-              ],
+          const SizedBox(width: 12),
+          // Dar ekranda ya da büyük yazı boyutunda gün adı ve ay sığmazsa sonu "..." ile kısalır
+          Flexible(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 2),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    Tarih.gunAdi(gun),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Tema.baslik(boyut: 17).copyWith(height: 1.1, color: Renkler.koyuMetin),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    Tarih.ayYil(gun),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13, color: Renkler.griMetin),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
