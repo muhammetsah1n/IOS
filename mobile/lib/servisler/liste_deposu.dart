@@ -80,6 +80,13 @@ class ListeDeposu extends ChangeNotifier {
     }
   }
 
+  // Bağlantı gelince yüklenemeyen aylar yeniden istenir
+  void hatalilariYenile() {
+    for (final ay in _hatalar.keys.toList()) {
+      yukle(ay, yenile: true);
+    }
+  }
+
   @override
   void dispose() {
     _kapandi = true;

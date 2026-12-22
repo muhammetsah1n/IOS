@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 // API adresi çalıştırırken değiştirilebilir:
@@ -12,8 +13,10 @@ const String apiAdresi = String.fromEnvironment('API_ADRESI', defaultValue: 'htt
 class ApiHatasi implements Exception {
   final String mesaj;
   final int? durumKodu;
+  // Sunucuya hiç ulaşılamadıysa (internet yok, sunucu kapalı, zaman aşımı) true
+  final bool baglantiYok;
 
-  const ApiHatasi(this.mesaj, {this.durumKodu});
+  const ApiHatasi(this.mesaj, {this.durumKodu, this.baglantiYok = false});
 
   @override
   String toString() => mesaj;
@@ -21,6 +24,20 @@ class ApiHatasi implements Exception {
 
 class ApiServisi {
   static const _zamanAsimi = Duration(seconds: 10);
+
+  // Son istekte sunucuya ulaşılabildi mi. false olunca sayfaların üstünde "Bağlantı yok" şeridi görünür;
+  // herhangi bir istek yanıt alınca yeniden true olur.
+  static final baglanti = ValueNotifier<bool>(true);
+
+  // Şeritteki "Tekrar dene": sunucunun ana adresini yoklar
+  static Future<bool> baglantiyiDene() async {
+    try {
+      await get('/');
+      return true;
+    } on ApiHatasi catch (hata) {
+      return !hata.baglantiYok;
+    }
+  }
 
   static Future<Map<String, dynamic>> get(String yol, {String? token}) async {
     return await _istek(() => http.get(Uri.parse('$apiAdresi$yol'), headers: _basliklar(token)))
@@ -97,10 +114,13 @@ class ApiServisi {
     try {
       yanit = await gonder().timeout(zamanAsimi);
     } on TimeoutException {
-      throw const ApiHatasi('Sunucu yanıt vermedi. Biraz sonra tekrar dene.');
+      baglanti.value = false;
+      throw const ApiHatasi('Sunucu yanıt vermedi. Biraz sonra tekrar dene.', baglantiYok: true);
     } on http.ClientException {
-      throw const ApiHatasi('Sunucuya bağlanılamadı. İnternet bağlantını kontrol et.');
+      baglanti.value = false;
+      throw const ApiHatasi('Sunucuya bağlanılamadı. İnternet bağlantını kontrol et.', baglantiYok: true);
     }
+    baglanti.value = true;
 
     final Object? veri;
     try {

@@ -169,6 +169,16 @@ class PlanDeposu extends ChangeNotifier {
     }
   }
 
+  // Bağlantı gelince yüklenemeyen günler ve aylar yeniden istenir
+  void hatalilariYenile() {
+    for (final gun in _hatalar.keys.toList()) {
+      yukle(DateTime.parse(gun), yenile: true);
+    }
+    for (final ay in _ayHatalari.keys.toList()) {
+      ayYukle(DateTime.parse('$ay-01'), yenile: true);
+    }
+  }
+
   @override
   void dispose() {
     _kapandi = true;

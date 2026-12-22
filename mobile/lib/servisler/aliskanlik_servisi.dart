@@ -21,6 +21,11 @@ class AliskanlikServisi {
 
   static Future<void> sil(String token, int id) => ApiServisi.delete('/aliskanliklar/$id', token: token);
 
+  // Alışkanlığın seçilen aydaki günleri ve istatistikleri (ay: "2026-12")
+  static Future<AylikGorunum> aylik(String token, int aliskanlikId, String ay) async {
+    return AylikGorunum.fromJson(await ApiServisi.get('/aliskanliklar/$aliskanlikId/aylik?ay=$ay', token: token));
+  }
+
   // Tarih aralığındaki (iki uç dahil) günlük miktarlar.
   // Dönen kayıtlar (alışkanlık, gün, miktar) üçlüsüdür; kaydı olmayan günün miktarı 0'dır.
   static Future<List<(int, DateTime, int)>> kayitlar(String token, DateTime baslangic, DateTime bitis) async {

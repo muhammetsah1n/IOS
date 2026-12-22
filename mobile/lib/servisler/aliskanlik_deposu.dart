@@ -33,6 +33,12 @@ class AliskanlikDeposu extends ChangeNotifier {
   final Map<String, Future<void>> _yuklenenAraliklar = {};
   // Miktarı gönderilmekte olan anahtarlar
   final Set<String> _gonderilenler = {};
+  // Aylık görünümler (ısı haritası ve istatistikler); anahtar "alışkanlık|2026-12"
+  final Map<String, AylikGorunum> _aylik = {};
+  final Map<String, String> _aylikHatalari = {};
+  final Map<String, Future<void>> _aylikYuklemeleri = {};
+  // Yüklenirken yenilenmesi istenen aylar (yükleme bitince bir kez daha istenir)
+  final Set<String> _aylikTekrar = {};
   bool _kapandi = false;
 
   // null ise alışkanlıklar henüz yüklenmedi
@@ -45,6 +51,18 @@ class AliskanlikDeposu extends ChangeNotifier {
   int miktar(int aliskanlikId, DateTime gun) => _miktarlar[_anahtar(aliskanlikId, gun)] ?? 0;
 
   static String _anahtar(int aliskanlikId, DateTime gun) => '$aliskanlikId|${Tarih.apiBicimi(gun)}';
+
+  // Günün miktarı bu depoda biliniyorsa (o gün yüklendiyse ya da az önce değiştirildiyse) o, yoksa null.
+  // Aylık takvimde, istatistik yeniden gelene kadar yeni yazılan miktar hemen görünsün diye kullanılır.
+  int? bilinenMiktar(int aliskanlikId, DateTime gun) {
+    final deger = _miktarlar[_anahtar(aliskanlikId, gun)];
+    if (deger != null) return deger;
+    return _yuklenenGunler.contains(Tarih.apiBicimi(gun)) ? 0 : null;
+  }
+
+  // ay: "2026-12"
+  AylikGorunum? aylik(int aliskanlikId, String ay) => _aylik['$aliskanlikId|$ay'];
+  String? aylikHatasi(int aliskanlikId, String ay) => _aylikHatalari['$aliskanlikId|$ay'];
 
   // Alışkanlık listesini getirir; daha önce getirildiyse yenile: true verilmedikçe tekrar istemez
   Future<void> yukle({bool yenile = false}) {
@@ -107,6 +125,43 @@ class AliskanlikDeposu extends ChangeNotifier {
     }
   }
 
+  // Alışkanlığın aylık görünümünü (günler ve istatistikler) getirir
+  Future<void> aylikYukle(int aliskanlikId, String ay, {bool yenile = false}) {
+    final anahtar = '$aliskanlikId|$ay';
+    final suren = _aylikYuklemeleri[anahtar];
+    if (suren != null) {
+      // Yüklenirken miktar değiştiyse gelen istatistik eski kalır; bitince bir daha istenir
+      if (yenile) _aylikTekrar.add(anahtar);
+      return suren;
+    }
+    if (!yenile && _aylik.containsKey(anahtar)) return Future.value();
+    return _aylikYuklemeleri[anahtar] = _aylikGetir(aliskanlikId, ay, anahtar);
+  }
+
+  Future<void> _aylikGetir(int aliskanlikId, String ay, String anahtar) async {
+    if (_aylikHatalari.remove(anahtar) != null) _bildir();
+    try {
+      _aylik[anahtar] = await _istek(() => AliskanlikServisi.aylik(token, aliskanlikId, ay));
+    } on ApiHatasi catch (hata) {
+      // Ekranda eski veri varsa o kalır; yalnızca hiç veri yoksa hata gösterilir
+      if (!_aylik.containsKey(anahtar)) _aylikHatalari[anahtar] = hata.mesaj;
+    } finally {
+      _aylikYuklemeleri.remove(anahtar);
+      _bildir();
+      if (_aylikTekrar.remove(anahtar)) aylikYukle(aliskanlikId, ay, yenile: true);
+    }
+  }
+
+  // Açık olan aylık görünümün istatistikleri değişen miktara ya da hedefe göre yeniden istenir
+  void _aylikYenile(int aliskanlikId, {String? ay}) {
+    for (final anahtar in {..._aylik.keys, ..._aylikYuklemeleri.keys}) {
+      final parca = anahtar.split('|');
+      if (parca[0] == '$aliskanlikId' && (ay == null || parca[1] == ay)) {
+        aylikYukle(aliskanlikId, parca[1], yenile: true);
+      }
+    }
+  }
+
   // Günün miktarını değiştirir (+ / − ya da sayı yazarak).
   // Ekranda hemen görünür; art arda basılırsa istekler sırayla gider ve en son değer kaydedilir.
   // API hata verirse sunucudaki son değere dönülür ve hata fırlatılır.
@@ -123,6 +178,7 @@ class AliskanlikDeposu extends ChangeNotifier {
         _onayli[anahtar] = gonderilen;
         if ((_miktarlar[anahtar] ?? 0) == gonderilen) break;
       }
+      _aylikYenile(aliskanlikId, ay: Tarih.ayAnahtari(gun));
     } on ApiHatasi {
       _miktarlar[anahtar] = _onayli[anahtar] ?? 0;
       _bildir();
@@ -146,6 +202,8 @@ class AliskanlikDeposu extends ChangeNotifier {
     try {
       final kaydedilen = await _istek(() => AliskanlikServisi.guncelle(token, yeni));
       _degistir(yeni.id, kaydedilen);
+      // Hedef değişince "hedef tuttu" ve seri de değişir
+      if (eski != null && eski.hedef != kaydedilen.hedef) _aylikYenile(yeni.id);
     } on ApiHatasi {
       if (eski != null) _degistir(yeni.id, eski);
       rethrow;
@@ -169,10 +227,24 @@ class AliskanlikDeposu extends ChangeNotifier {
       await _istek(() => AliskanlikServisi.sil(token, id));
       _miktarlar.removeWhere((a, _) => a.startsWith('$id|'));
       _onayli.removeWhere((a, _) => a.startsWith('$id|'));
+      _aylik.removeWhere((a, _) => a.startsWith('$id|'));
     } on ApiHatasi {
       _aliskanliklar = [...?_aliskanliklar]..insert(sira.clamp(0, _aliskanliklar?.length ?? 0), silinen);
       _bildir();
       rethrow;
+    }
+  }
+
+  // Bağlantı gelince yüklenemeyen liste, günler ve aylık görünümler yeniden istenir
+  void hatalilariYenile() {
+    if (_listeHatasi != null) yukle(yenile: true);
+    for (final gun in _gunHatalari.keys.toList()) {
+      final tarih = DateTime.parse(gun);
+      gunleriYukle(tarih, tarih, yenile: true);
+    }
+    for (final anahtar in _aylikHatalari.keys.toList()) {
+      final parca = anahtar.split('|');
+      aylikYukle(int.parse(parca[0]), parca[1], yenile: true);
     }
   }
 
