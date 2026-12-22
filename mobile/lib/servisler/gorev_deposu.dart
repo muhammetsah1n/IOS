@@ -165,6 +165,13 @@ class GorevDeposu extends ChangeNotifier {
     }
   }
 
+  // Bağlantı gelince yüklenemeyen günler yeniden istenir
+  void hatalilariYenile() {
+    for (final gun in _hatalar.keys.toList()) {
+      yukle(DateTime.parse(gun), yenile: true);
+    }
+  }
+
   @override
   void dispose() {
     _kapandi = true;

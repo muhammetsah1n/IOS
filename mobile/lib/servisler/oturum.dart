@@ -12,17 +12,21 @@ class Oturum extends ChangeNotifier {
   String? _token;
   Kullanici? _kullanici;
   bool _hazir = false;
+  bool _baglantiHatasi = false;
 
   String? get token => _token;
   Kullanici? get kullanici => _kullanici;
   bool get girisYapildi => _kullanici != null;
   // Uygulama açılırken kayıtlı token kontrol edilene kadar false
   bool get hazir => _hazir;
+  // Açılışta kayıtlı token denenirken sunucuya ulaşılamadıysa true (Bağlantı hatası ekranı gösterilir)
+  bool get baglantiHatasi => _baglantiHatasi;
 
   // "Beni hatırla" seçildiyse kayıtlı token ile oturumu geri açar
   Future<void> baslat() async {
     final tercihler = await SharedPreferences.getInstance();
     final kayitliToken = tercihler.getString(_tokenAnahtari);
+    _baglantiHatasi = false;
 
     if (kayitliToken != null) {
       try {
@@ -30,8 +34,9 @@ class Oturum extends ChangeNotifier {
         _token = kayitliToken;
         _kullanici = Kullanici.fromJson(veri);
       } on ApiHatasi catch (hata) {
-        // Token süresi dolmuşsa siliyoruz; sunucuya ulaşılamadıysa bir sonraki açılışta tekrar denenir
+        // Token süresi dolmuşsa siliyoruz; sunucuya ulaşılamadıysa token kalır, "Tekrar dene" ile yeniden denenir
         if (hata.durumKodu == 401) await tercihler.remove(_tokenAnahtari);
+        _baglantiHatasi = hata.baglantiYok;
       }
     }
 
@@ -74,6 +79,7 @@ class Oturum extends ChangeNotifier {
     await tercihler.remove(_tokenAnahtari);
     _token = null;
     _kullanici = null;
+    _baglantiHatasi = false;
     notifyListeners();
   }
 

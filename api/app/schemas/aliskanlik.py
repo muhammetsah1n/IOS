@@ -57,3 +57,30 @@ class KayitYaniti(BaseModel):
     aliskanlik_id: int
     tarih: date
     miktar: int
+
+
+class GunMiktari(BaseModel):
+    tarih: date
+    miktar: int
+    # Gün istatistiğe girdi mi (alışkanlık eklenmeden önceki ve gelecekteki günler girmez)
+    sayildi: bool
+
+
+class AylikIstatistik(BaseModel):
+    # İstatistiğe giren gün sayısı: ayın başından (alışkanlık sonra eklendiyse eklendiği günden) bugüne kadar
+    sayilan_gun: int
+    # Hedefin tutturulduğu gün sayısı
+    hedef_tuttu: int
+    # Sayılan günlerde yapılan toplam miktar / sayılan gün (bir ondalık)
+    gunluk_ortalama: float
+    # Hedefin art arda tutturulduğu en uzun gün dizisi
+    en_uzun_seri: int
+
+
+class AylikGorunumYaniti(BaseModel):
+    aliskanlik_id: int
+    ay: str
+    hedef: int
+    # Ayın her günü (kaydı olmayan günün miktarı 0)
+    gunler: list[GunMiktari]
+    istatistik: AylikIstatistik

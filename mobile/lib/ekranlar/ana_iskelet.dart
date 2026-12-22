@@ -3,8 +3,10 @@ import 'package:provider/provider.dart';
 
 import '../bilesenler/alt_menu.dart';
 import '../bilesenler/desenli_arka_plan.dart';
+import '../bilesenler/durum_mesajlari.dart';
 import '../bilesenler/genel_ekleme.dart';
 import '../servisler/aliskanlik_deposu.dart';
+import '../servisler/api_servisi.dart';
 import '../servisler/gorev_deposu.dart';
 import '../servisler/liste_deposu.dart';
 import '../servisler/not_deposu.dart';
@@ -24,6 +26,9 @@ class AnaIskelet extends StatefulWidget {
 }
 
 class _AnaIskeletState extends State<AnaIskelet> {
+  // Geniş ekranlarda içeriğin en fazla genişliği
+  static const genislikSiniri = 600.0;
+
   int _seciliSekme = 0;
   // + ile açılan Genel ekleme penceresi sayfaların yerine gösterilir
   bool _eklemeAcik = false;
@@ -47,10 +52,22 @@ class _AnaIskeletState extends State<AnaIskelet> {
     _notDeposu = NotDeposu(token: oturum.token!, oturumDustu: oturum.cikisYap);
     _listeDeposu = ListeDeposu(token: oturum.token!, oturumDustu: oturum.cikisYap);
     _aliskanlikDeposu = AliskanlikDeposu(token: oturum.token!, oturumDustu: oturum.cikisYap);
+    ApiServisi.baglanti.addListener(_baglantiDegisti);
+  }
+
+  // Bağlantı geri gelince yüklenemeyen bölümler kendiliğinden yeniden istenir
+  void _baglantiDegisti() {
+    if (!ApiServisi.baglanti.value) return;
+    _planDeposu.hatalilariYenile();
+    _gorevDeposu.hatalilariYenile();
+    _notDeposu.hatalilariYenile();
+    _listeDeposu.hatalilariYenile();
+    _aliskanlikDeposu.hatalilariYenile();
   }
 
   @override
   void dispose() {
+    ApiServisi.baglanti.removeListener(_baglantiDegisti);
     _planDeposu.dispose();
     _gorevDeposu.dispose();
     _notDeposu.dispose();
@@ -128,38 +145,46 @@ class _AnaIskeletState extends State<AnaIskelet> {
           child: Scaffold(
             backgroundColor: Colors.transparent,
             body: SafeArea(
-              child: Column(
-                children: [
-                  Expanded(
-                    // Pencere açılıp kapanırken hafifçe büyüyerek belirir (tasarımdaki gibi)
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 260),
-                      transitionBuilder: (cocuk, animasyon) => FadeTransition(
-                        opacity: animasyon,
-                        child: ScaleTransition(scale: Tween(begin: 0.9, end: 1.0).animate(animasyon), child: cocuk),
+              // Tablet gibi geniş ekranlarda sayfalar ortada, telefon genişliğine yakın kalır
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: genislikSiniri),
+                  child: Column(
+                    children: [
+                      // Sunucuya ulaşılamayınca görünür
+                      const BaglantiSeridi(),
+                      Expanded(
+                        // Pencere açılıp kapanırken hafifçe büyüyerek belirir (tasarımdaki gibi)
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 260),
+                          transitionBuilder: (cocuk, animasyon) => FadeTransition(
+                            opacity: animasyon,
+                            child: ScaleTransition(scale: Tween(begin: 0.9, end: 1.0).animate(animasyon), child: cocuk),
+                          ),
+                          child: _eklemeAcik
+                              ? Padding(
+                                  key: const ValueKey('ekleme'),
+                                  padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
+                                  child: GenelEkleme(baslangicGunu: _planDeposu.seciliGun, eklendi: _eklendi),
+                                )
+                              // IndexedStack, sekme değişince diğer sayfaların durumunu kaybetmez
+                              : IndexedStack(key: const ValueKey('sayfalar'), index: _seciliSekme, children: sayfalar),
+                        ),
                       ),
-                      child: _eklemeAcik
-                          ? Padding(
-                              key: const ValueKey('ekleme'),
-                              padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
-                              child: GenelEkleme(baslangicGunu: _planDeposu.seciliGun, eklendi: _eklendi),
-                            )
-                          // IndexedStack, sekme değişince diğer sayfaların durumunu kaybetmez
-                          : IndexedStack(key: const ValueKey('sayfalar'), index: _seciliSekme, children: sayfalar),
-                    ),
+                      // Klavye açıkken alt menü gizlenir; klavyenin üstüne binip sayfayı itmez
+                      if (!klavyeAcik)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                          child: AltMenu(
+                            seciliSekme: _seciliSekme,
+                            sekmeSecildi: _sekmeSecildi,
+                            artiBasildi: () => setState(() => _eklemeAcik = !_eklemeAcik),
+                            eklemeAcik: _eklemeAcik,
+                          ),
+                        ),
+                    ],
                   ),
-                  // Klavye açıkken alt menü gizlenir; klavyenin üstüne binip sayfayı itmez
-                  if (!klavyeAcik)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-                      child: AltMenu(
-                        seciliSekme: _seciliSekme,
-                        sekmeSecildi: _sekmeSecildi,
-                        artiBasildi: () => setState(() => _eklemeAcik = !_eklemeAcik),
-                        eklemeAcik: _eklemeAcik,
-                      ),
-                    ),
-                ],
+                ),
               ),
             ),
           ),

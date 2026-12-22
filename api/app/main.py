@@ -17,7 +17,7 @@ from app.routers import (
     yonetim,
 )
 
-app = FastAPI(title="Quick-TicK API", version="0.8.0")
+app = FastAPI(title="Quick-TicK API", version="0.9.0")
 
 app.include_router(auth.router)
 app.include_router(sifre_sifirlama.router)

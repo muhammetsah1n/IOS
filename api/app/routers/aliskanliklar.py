@@ -1,6 +1,6 @@
-from datetime import date
+from datetime import date, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -8,7 +8,16 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.guvenlik import mevcut_kullanici
 from app.models import Aliskanlik, AliskanlikKaydi, Kullanici
-from app.schemas.aliskanlik import AliskanlikIstegi, AliskanlikYaniti, KayitYaniti, MiktarIstegi
+from app.schemas.aliskanlik import (
+    AliskanlikIstegi,
+    AliskanlikYaniti,
+    AylikGorunumYaniti,
+    AylikIstatistik,
+    GunMiktari,
+    KayitYaniti,
+    MiktarIstegi,
+)
+from app.schemas.ortak import AY_KALIBI, ayin_gunleri
 
 # Tüm uç noktalar giriş yapmış kullanıcı ister; herkes yalnızca kendi alışkanlıklarını görür.
 # Başkasına ait bir alışkanlığa istek atılırsa "bulunamadı" (404) döner.
@@ -43,6 +52,74 @@ def aliskanlik_getir(
     db: Session = Depends(get_db),
 ):
     return _aliskanligi_bul(aliskanlik_id, kullanici, db)
+
+
+@aliskanlik_router.get("/{aliskanlik_id}/aylik", response_model=AylikGorunumYaniti)
+def aylik_gorunum(
+    aliskanlik_id: int,
+    ay: str = Query(pattern=AY_KALIBI, examples=["2026-12"]),
+    kullanici: Kullanici = Depends(mevcut_kullanici),
+    db: Session = Depends(get_db),
+):
+    # Aylık takvim (ısı haritası) için ayın her gününün miktarı ve ayın istatistikleri
+    aliskanlik = _aliskanligi_bul(aliskanlik_id, kullanici, db)
+    ilk_gun, son_gun = ayin_gunleri(ay)
+    kayitlar = db.scalars(
+        select(AliskanlikKaydi).where(
+            AliskanlikKaydi.aliskanlik_id == aliskanlik.id,
+            AliskanlikKaydi.tarih >= ilk_gun,
+            AliskanlikKaydi.tarih <= son_gun,
+        )
+    ).all()
+    miktarlar = {kayit.tarih: kayit.miktar for kayit in kayitlar}
+
+    # Alışkanlık ay içinde eklendiyse önceki günler sayılmaz (o günlere kayıt girilmişse oradan başlanır).
+    # Gelecek günler de sayılmaz.
+    sayim_basi = max(ilk_gun, aliskanlik.olusturma_tarihi)
+    if miktarlar:
+        sayim_basi = min(sayim_basi, min(miktarlar))
+    sayim_sonu = min(son_gun, date.today())
+
+    gunler = []
+    gun = ilk_gun
+    while gun <= son_gun:
+        gunler.append(
+            GunMiktari(tarih=gun, miktar=miktarlar.get(gun, 0), sayildi=sayim_basi <= gun <= sayim_sonu)
+        )
+        gun += timedelta(days=1)
+
+    return AylikGorunumYaniti(
+        aliskanlik_id=aliskanlik.id,
+        ay=ay,
+        hedef=aliskanlik.hedef,
+        gunler=gunler,
+        istatistik=aylik_istatistik(gunler, aliskanlik.hedef),
+    )
+
+
+def aylik_istatistik(gunler: list[GunMiktari], hedef: int) -> AylikIstatistik:
+    # Günler tarih sırasıyla gelir; seri, hedefin tutmadığı ilk günde sıfırlanır
+    sayilanlar = [g.miktar for g in gunler if g.sayildi]
+    if not sayilanlar:
+        return AylikIstatistik(sayilan_gun=0, hedef_tuttu=0, gunluk_ortalama=0, en_uzun_seri=0)
+
+    hedef_tuttu = 0
+    seri = 0
+    en_uzun_seri = 0
+    for miktar in sayilanlar:
+        if miktar >= hedef:
+            hedef_tuttu += 1
+            seri += 1
+            en_uzun_seri = max(en_uzun_seri, seri)
+        else:
+            seri = 0
+
+    return AylikIstatistik(
+        sayilan_gun=len(sayilanlar),
+        hedef_tuttu=hedef_tuttu,
+        gunluk_ortalama=round(sum(sayilanlar) / len(sayilanlar), 1),
+        en_uzun_seri=en_uzun_seri,
+    )
 
 
 @aliskanlik_router.post("", response_model=AliskanlikYaniti, status_code=status.HTTP_201_CREATED)
