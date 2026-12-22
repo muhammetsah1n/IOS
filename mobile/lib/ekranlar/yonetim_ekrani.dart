@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../bilesenler/cizgi_ikon.dart';
-import '../bilesenler/gun_plani.dart' show BilgiMesaji;
+import '../bilesenler/durum_mesajlari.dart';
 import '../bilesenler/onay_penceresi.dart';
 import '../modeller/kullanici.dart';
 import '../servisler/api_servisi.dart';
@@ -191,11 +191,7 @@ class _YonetimEkraniState extends State<YonetimEkrani> {
   Widget _liste(Kullanici? ben) {
     final liste = _kullanicilar;
     if (_hata != null) {
-      return BilgiMesaji(
-        ikon: Icons.cloud_off_rounded,
-        mesaj: _hata!,
-        buton: TextButton(onPressed: _yukle, child: const Text('Tekrar dene')),
-      );
+      return HataMesaji(mesaj: _hata!, tekrarDene: _yukle);
     }
     if (liste == null) return const Center(child: CircularProgressIndicator(color: Renkler.lacivert));
 

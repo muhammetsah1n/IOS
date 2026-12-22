@@ -5,7 +5,7 @@ import '../servisler/aliskanlik_deposu.dart';
 import '../tema/renkler.dart';
 import '../tema/tema.dart';
 import 'aliskanlik_satiri.dart';
-import 'gun_plani.dart' show BilgiMesaji;
+import 'durum_mesajlari.dart';
 
 // Gün kartındaki "Alışkanlıklar" bölümü: o günün miktarları + / − ile girilir.
 // Bu bölümde kalem (düzenleme) yoktur; alışkanlıklar Alışkanlıklar sekmesinde eklenir ve düzenlenir.
@@ -42,16 +42,12 @@ class GununAliskanliklari extends StatelessWidget {
 
     if (hata != null) {
       return [
-        BilgiMesaji(
-          ikon: Icons.cloud_off_rounded,
+        HataMesaji(
           mesaj: hata,
-          buton: TextButton(
-            onPressed: () {
-              depo.yukle(yenile: depo.listeHatasi != null);
-              depo.gunleriYukle(gun, gun, yenile: true);
-            },
-            child: const Text('Tekrar dene'),
-          ),
+          tekrarDene: () {
+            depo.yukle(yenile: depo.listeHatasi != null);
+            depo.gunleriYukle(gun, gun, yenile: true);
+          },
         ),
       ];
     }

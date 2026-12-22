@@ -8,7 +8,7 @@ import '../servisler/gorev_deposu.dart';
 import '../tema/renkler.dart';
 import '../tema/tema.dart';
 import '../yardimcilar/tarih.dart';
-import 'gun_plani.dart' show BilgiMesaji;
+import 'durum_mesajlari.dart';
 import 'kesikli_cerceve.dart';
 
 // Gün kartındaki "Yapılacaklar" bölümü: gruplar (ilerleme çubuklu), grupsuz görevler ve
@@ -74,11 +74,7 @@ class Yapilacaklar extends StatelessWidget {
 
     if (hata != null) {
       return [
-        BilgiMesaji(
-          ikon: Icons.cloud_off_rounded,
-          mesaj: hata,
-          buton: TextButton(onPressed: () => depo.yukle(gun, yenile: true), child: const Text('Tekrar dene')),
-        ),
+        HataMesaji(mesaj: hata, tekrarDene: () => depo.yukle(gun, yenile: true)),
       ];
     }
 
