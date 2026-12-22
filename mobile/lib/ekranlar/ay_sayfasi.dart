@@ -3,7 +3,7 @@ import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
 
 import '../bilesenler/ay_takvimi.dart';
-import '../bilesenler/gun_plani.dart' show BilgiMesaji;
+import '../bilesenler/durum_mesajlari.dart';
 import '../bilesenler/liste_karti.dart';
 import '../modeller/liste.dart';
 import '../servisler/liste_deposu.dart';
@@ -142,11 +142,7 @@ class _AyIcerigiState extends State<_AyIcerigi> {
 
     if (hata != null) {
       return [
-        BilgiMesaji(
-          ikon: Icons.cloud_off_rounded,
-          mesaj: hata,
-          buton: TextButton(onPressed: () => depo.yukle(_ayAnahtari, yenile: true), child: const Text('Tekrar dene')),
-        ),
+        HataMesaji(mesaj: hata, tekrarDene: () => depo.yukle(_ayAnahtari, yenile: true)),
       ];
     }
 
@@ -255,10 +251,12 @@ class _AyBasligi extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 60,
+    // Yükseklik en az 60; büyük yazı boyutunda başlık sığsın diye uzayabilir
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 60),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(

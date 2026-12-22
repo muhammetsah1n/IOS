@@ -2,10 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../bilesenler/aliskanlik_ayrintisi.dart';
 import '../bilesenler/aliskanlik_satiri.dart';
 import '../bilesenler/cizgi_ikon.dart';
 import '../bilesenler/emoji_alani.dart';
-import '../bilesenler/gun_plani.dart' show BilgiMesaji;
+import '../bilesenler/durum_mesajlari.dart';
 import '../bilesenler/onay_penceresi.dart';
 import '../modeller/aliskanlik.dart';
 import '../servisler/aliskanlik_deposu.dart';
@@ -15,8 +16,9 @@ import '../tema/tema.dart';
 import '../yardimcilar/tarih.dart';
 
 // Alışkanlıklar sekmesi: her alışkanlık bir kart; bugünün miktarı (+ / −) ve bu haftanın görünümü.
+// Kartın altındaki ok, kartı açar: o alışkanlığın aylık takvimi ve istatistikleri (diğer kartlar gizlenir).
 // Kalem butonuyla düzenleme moduna geçilir: emoji, ad, hedef ve birim değiştirilir, alışkanlık silinir,
-// "Alışkanlık ekle" ile yenisi eklenir. Aylık görünüm ve istatistikler 9. haftada eklenecek.
+// "Alışkanlık ekle" ile yenisi eklenir.
 class AliskanliklarSayfasi extends StatefulWidget {
   const AliskanliklarSayfasi({super.key});
 
@@ -27,6 +29,9 @@ class AliskanliklarSayfasi extends StatefulWidget {
 class _AliskanliklarSayfasiState extends State<AliskanliklarSayfasi> {
   bool _duzenleniyor = false;
   bool _ekleniyor = false;
+  // Ayrıntısı açık alışkanlık ve gösterilen ay
+  int? _acikId;
+  DateTime _acikAy = DateTime.now();
 
   AliskanlikDeposu get _depo => context.read<AliskanlikDeposu>();
   DateTime get _pazartesi => Tarih.haftaBasi(_depo.bugun);
@@ -40,16 +45,41 @@ class _AliskanliklarSayfasiState extends State<AliskanliklarSayfasi> {
   }
 
   Future<void> _yukle({bool yenile = false}) {
+    final acik = _acikId;
     return Future.wait([
       _depo.yukle(yenile: yenile),
       _depo.gunleriYukle(_pazartesi, Tarih.gunEkle(_pazartesi, 6), yenile: yenile),
+      if (acik != null) _depo.aylikYukle(acik, Tarih.ayAnahtari(_acikAy), yenile: yenile),
     ]);
   }
 
   void _duzenlemeyiDegistir() {
     // Açık yazı alanı kapanır; alanlar kapanırken değişiklikler kaydedilir
     FocusScope.of(context).unfocus();
-    setState(() => _duzenleniyor = !_duzenleniyor);
+    setState(() {
+      _duzenleniyor = !_duzenleniyor;
+      _acikId = null;
+    });
+  }
+
+  // Kart açılınca bu ayın takvimi ve istatistikleri istenir; açık kart tekrar basılınca kapanır
+  void _ayrintiyiDegistir(Aliskanlik a) {
+    if (_acikId == a.id) {
+      setState(() => _acikId = null);
+      return;
+    }
+    final bugun = _depo.bugun;
+    setState(() {
+      _acikId = a.id;
+      _acikAy = DateTime(bugun.year, bugun.month);
+    });
+    _depo.aylikYukle(a.id, Tarih.ayAnahtari(_acikAy));
+  }
+
+  void _ayDegisti(DateTime ay) {
+    setState(() => _acikAy = ay);
+    final acik = _acikId;
+    if (acik != null) _depo.aylikYukle(acik, Tarih.ayAnahtari(ay));
   }
 
   // Tasarımdaki gibi hazır bir kart eklenir; adı ve hedefi kartın üstünde değiştirilir
@@ -74,11 +104,7 @@ class _AliskanliklarSayfasiState extends State<AliskanliklarSayfasi> {
     final List<Widget> icerik;
     if (depo.listeHatasi != null) {
       icerik = [
-        BilgiMesaji(
-          ikon: Icons.cloud_off_rounded,
-          mesaj: depo.listeHatasi!,
-          buton: TextButton(onPressed: () => _yukle(yenile: true), child: const Text('Tekrar dene')),
-        ),
+        HataMesaji(mesaj: depo.listeHatasi!, tekrarDene: () => _yukle(yenile: true)),
       ];
     } else if (aliskanliklar == null) {
       icerik = const [
@@ -88,18 +114,27 @@ class _AliskanliklarSayfasiState extends State<AliskanliklarSayfasi> {
         ),
       ];
     } else {
+      // Bir kartın ayrıntısı açıksa yalnızca o kart görünür
+      final acik = aliskanliklar.where((a) => a.id == _acikId).firstOrNull;
+      final gorunenler = acik == null || _duzenleniyor ? aliskanliklar : [acik];
       icerik = [
-        for (final a in aliskanliklar)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: _duzenleniyor
-                ? AliskanlikKutusu(
+        for (final a in gorunenler)
+          _duzenleniyor
+              ? Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: AliskanlikKutusu(
                     child: _AliskanlikDuzenleyici(key: ValueKey('duzenle-${a.id}'), aliskanlik: a),
-                  )
-                : AliskanlikKutusu(
-                    child: _AliskanlikKarti(aliskanlik: a, pazartesi: _pazartesi),
                   ),
-          ),
+                )
+              : _AcilirKart(
+                  key: ValueKey('kart-${a.id}'),
+                  aliskanlik: a,
+                  acik: a == acik,
+                  degistir: () => _ayrintiyiDegistir(a),
+                  child: a == acik
+                      ? AliskanlikAyrintisi(aliskanlik: a, ay: _acikAy, ayDegisti: _ayDegisti)
+                      : _AliskanlikKarti(aliskanlik: a, pazartesi: _pazartesi),
+                ),
         if (aliskanliklar.isEmpty && !_duzenleniyor) const _BosDurum(),
         if (_duzenleniyor) _EkleButonu(yukleniyor: _ekleniyor, onTap: _yeniAliskanlik),
       ];
@@ -174,6 +209,83 @@ class _Baslik extends StatelessWidget {
             )
           else
             YuvarlakDugme(cizim: Ikonlar.kalem, etiket: 'Alışkanlıkları düzenle', ikonBoyutu: 18, onTap: degistir),
+        ],
+      ),
+    );
+  }
+}
+
+// Görünüm modundaki kart ve altındaki aç/kapat oku. Ok kartın alt kenarına oturur;
+// dokunma alanı 44 px olsun diye kartın altında 22 px boşluk bırakılır.
+class _AcilirKart extends StatelessWidget {
+  final Aliskanlik aliskanlik;
+  final bool acik;
+  final VoidCallback degistir;
+  final Widget child;
+
+  const _AcilirKart({
+    super.key,
+    required this.aliskanlik,
+    required this.acik,
+    required this.degistir,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Stack(
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 22),
+            child: AliskanlikKutusu(
+              child: AnimatedSize(
+                duration: const Duration(milliseconds: 320),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                child: child,
+              ),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: Center(
+              child: Semantics(
+                container: true,
+                button: true,
+                expanded: acik,
+                label: '${aliskanlik.ad} ayrıntısını aç/kapat',
+                excludeSemantics: true,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: degistir,
+                  child: SizedBox.square(
+                    dimension: 44,
+                    child: Center(
+                      child: Container(
+                        width: 28,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          color: Renkler.arkaPlan,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Renkler.kenarlik),
+                          boxShadow: const [BoxShadow(color: Color(0x1A0E1424), blurRadius: 10, offset: Offset(0, 4))],
+                        ),
+                        child: AnimatedRotation(
+                          turns: acik ? 0.5 : 0,
+                          duration: const Duration(milliseconds: 200),
+                          child: const Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: Renkler.lacivert),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
