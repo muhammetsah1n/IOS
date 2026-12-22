@@ -8,7 +8,7 @@ import '../servisler/api_servisi.dart';
 import '../servisler/not_deposu.dart';
 import '../tema/renkler.dart';
 import '../tema/tema.dart';
-import 'gun_plani.dart' show BilgiMesaji;
+import 'durum_mesajlari.dart';
 
 // Gün kartındaki "Günlük not" bölümü: güne en fazla 500 karakterlik bir not yazılır.
 // Not, yazmaya ara verilince kendiliğinden kaydedilir; alan boşaltılırsa not silinir.
@@ -27,11 +27,7 @@ class GunlukNot extends StatelessWidget {
 
     final Widget icerik;
     if (hata != null) {
-      icerik = BilgiMesaji(
-        ikon: Icons.cloud_off_rounded,
-        mesaj: hata,
-        buton: TextButton(onPressed: () => depo.yukle(gun, yenile: true), child: const Text('Tekrar dene')),
-      );
+      icerik = HataMesaji(mesaj: hata, tekrarDene: () => depo.yukle(gun, yenile: true));
     } else if (kayitli == null) {
       icerik = const Padding(
         padding: EdgeInsets.symmetric(vertical: 24),

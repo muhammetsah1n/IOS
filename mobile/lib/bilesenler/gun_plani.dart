@@ -7,6 +7,7 @@ import '../servisler/plan_deposu.dart';
 import '../tema/renkler.dart';
 import '../tema/tema.dart';
 import '../yardimcilar/tarih.dart';
+import 'durum_mesajlari.dart';
 import 'plan_duzenleme_satiri.dart';
 import 'plan_karti.dart';
 
@@ -71,11 +72,7 @@ class GunPlani extends StatelessWidget {
 
     if (hata != null) {
       return [
-        BilgiMesaji(
-          ikon: Icons.cloud_off_rounded,
-          mesaj: hata,
-          buton: TextButton(onPressed: () => depo.yukle(gun, yenile: true), child: const Text('Tekrar dene')),
-        ),
+        HataMesaji(mesaj: hata, tekrarDene: () => depo.yukle(gun, yenile: true)),
       ];
     }
 
@@ -165,31 +162,6 @@ class _PlanEkleButonu extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-// Boş liste ve hata durumlarında gösterilen ortalanmış mesaj
-class BilgiMesaji extends StatelessWidget {
-  final IconData ikon;
-  final String mesaj;
-  final Widget? buton;
-
-  const BilgiMesaji({super.key, required this.ikon, required this.mesaj, this.buton});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 28),
-      child: Column(
-        children: [
-          Icon(ikon, size: 40, color: Renkler.kenarlik),
-          const SizedBox(height: 10),
-          Text(mesaj, textAlign: TextAlign.center, style: const TextStyle(fontSize: 14, color: Renkler.griMetin)),
-          // buton null ise listeye eklenmez
-          ?buton,
-        ],
       ),
     );
   }
